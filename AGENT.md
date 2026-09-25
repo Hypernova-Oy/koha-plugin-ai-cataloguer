@@ -1,55 +1,151 @@
 h1. Koha::Plugin::Fi::Hypernova::AICataloguer
 
-A Koha plugin for taking pictures of a piece of work, and using a online AI model to create a MARC record out of it.
+A Koha plugin for taking pictures of a piece of work and using an online AI model
+to create a MARC record out of it.
 
 h3. Koha's source code
 
-Koha's source code is available at directory ../Koha
+Koha's source code is available at ../Koha
+
+h3. Design documents
+
+The detailed design lives in the docs/ directory:
+
+* docs/decisions.md — the locked decisions (D1..D15) and their rationale
+* docs/architecture.md — layers, use cases, background-job flow, GUI serving
+* docs/database.md — table DDL and authorised-value/permission seeding
+* docs/api.md — REST endpoints, batch response protocol, CLI contract
+* docs/delivery-plan.md — Stage 0..6 with acceptance criteria
 
 h1. Functional requirements
 
-h2. Building a Prompt package for the AI agent.
+h2. The PromptPackage
 
-The Prompt package is a set of:
-* images and their context
-* a optional itemtype
-* a optional freeform description
-* a prompt for the AI agent (from authorised_values AICat-Prompts)
-* a AI Response from the AI agent (MARCXML + AI notes)
-to turn the contents into a RDA MARCXML Record + a description of issues or uncertainties.
-The Prompt package is stored in Koha's DB.
+A PromptPackage is the unit of work sent to the AI agent. It contains:
 
-* Needs to use the user's browser's (Browser) camera (selectable if multiple cameras present) to take pictures.
-** The user sees the preview of the picture on the Browser and is presented with multiple buttons to press, each taking a picture of a specific category.
-*** Buttons categorize the image to different parts of a book/piece-of-work, such as [Cover, Index page, Back cover, ...]. These categories are a quick way of defining which part of a piece-of-work the image is from, providing context for the AI agent to excell.
-*** These buttons are edited using the authorised_values -list named 'AICat-PoW-parts'
-* Alternatively images can be sent from the local hard drive, with the same categorization options.
-* The item type of the piece-of-work can be defined as extra context. This comes from a authorised_values -list in Koha, named 'AICat-itemtypes'
-* As new images are taken, the previously taken images are visible in this set regarding the piece-of-work.
-* Once a batch of images is taken, the set is sent to an AI model for processing with the proper AI prompt.
-** The prompt by default could be something like "You are a MARC cataloguing agent. Attached you find aptly named images from a piece-of-work. The item type of the piece-of-work is <<AICat-itemtype>>. Please create a RDA MARC21 XML record out of it. Return only a description of any uncertainties or issues regarding the cataloguing work, and the MARCXML Record. Separate the description and the MARCXML Record with the string '\n-----\n'"
+* images, each with a part/category for context
+* an optional itemtype (from the authorised value list 'AICat-itemtypes')
+* an optional freeform description
+* an optional MARC format/flavour (default = Koha's marcflavour, freeform)
+* an optional MARC serialization/encoding (default = 'MARCXML', freeform)
+* a prompt template (from the plugin table aicat_prompts) with placeholders
+* the AI response (MARCXML + AI notes)
 
-h2. Prompt package is catalogued with the AI Agent and a response is returned.
+h2. Image capture
 
-AI agent returns a response, which becomes the Report.
-The Report is a part of the Prompt package.
-The Report is a set of:
-* the MARC Record
+* Use the browser camera (selectable if multiple cameras are present) with a preview.
+* Buttons categorise each image into a part of the piece-of-work (Cover, Index page, Back cover, ...), edited via the authorised value list 'AICat-PoW-parts'.
+* Alternatively images can be uploaded from the local hard drive, with the same categorisation.
+* Previously taken images remain visible in the set.
+* Images are downscaled (GD) to fit within the configured maximum dimensions (default 640x480). Only JPEG/PNG/GIF are accepted and only the downscaled image is stored.
+
+h2. Prompts and placeholder substitution
+
+* Prompt templates live in the plugin table aicat_prompts (single source of truth). The 'AICat-Prompts' authorised value is intentionally not used (the AV 'lib' column is varchar(200), too short for a full prompt).
+* Placeholders use <<PLACEHOLDER>> syntax: <<AICat-itemtype>>, <<MARC-format>>, <<MARC-encoding>>, <<description>>, <<image-parts>>.
+* The resolved prompt text is stored on the PromptPackage for reproducibility.
+
+h2. AI cataloguing (batching)
+
+* The plugin calls an OpenAI-compatible chat/completions endpoint with multimodal image_url parts.
+* base URL, API key and model are configurable (e.g. Mistral pixtral-12b-2409, DeepSeek deepseek-v4-flash).
+* Multiple PromptPackages are sent in a single request (AI batching) to reduce token consumption; the batch size is configurable ('AI cataloguing batch size', default 10).
+
+h2. Batch response protocol
+
+* The AI returns one section per PromptPackage.
+* '\n=====\n' separates PromptPackages.
+* '\n-----\n' separates a package's AI notes from its MARC record.
+* Parsing prefers extracting <record>...</record> / <collection>...</collection>; the delimiters are the fallback.
+
+h2. The Report
+
+The AI response becomes a Report, attached to the PromptPackage. A Report contains:
+
+* the MARC record (MARCXML, also kept in the plugin)
 * the AI notes
-* a reference to the reservoir, where the MARCXML is actually stored in the Koha DB.
+* a reference to Koha's reservoir (import_batch_id / import_record_id)
+* a biblionumber after import
 
-The Report has actions, such as:
-* Editing the MARC using Koha's editor.
-* Editing the Prompt package and retrying.
-* Accepting the MARCXML Record (and the Prompt package and Report) into the Koha catalogue.
+Report actions:
 
-* The response is parsed and the MARC Record is placed in Koha's reservoir.
-* The MARC Record together with the AI description is shown to the user. Look for any Koha code which could be reused to show the MARCXML in human-readable form. For example the Z39.50 search interface has a view for showing the MARC cataloguing card.
-** There is a link to open the Record in Koha's MARC editor. This opens a new Browser tab where the editor is loaded.
-** When the editor saves changes, they need to be updated in the AI cataloguing report.
-** There is a button to import this specific Record to Koha's catalog. Make sure to include the changes from the MARC editor.
+* View the MARC card (reuse catalogue/showmarc.pl?importid=...&viewas=card).
+* Retry (re-run the AI on the PromptPackage).
+* Import the record into the Koha catalogue (C4::ImportBatch::BatchCommitRecords).
 
-h2. Prompt package CRUD
+There is deliberately no MARC-editor round-trip: the plugin does not track editor
+saves back into the report.
 
-There must be a GUI for the CRUD-operations of Prompt packages.
-This is best achieved using Koha's DataTables, following the standard Koha GUI practices.
+h2. PromptPackage CRUD and GUI
+
+* There must be a GUI for the CRUD operations of PromptPackages.
+* The GUI is a Vue 3 + Vite SPA served as plugin static assets, talking to the plugin REST API. The old Template::Toolkit/CGI pattern is not used.
+
+h2. Use cases
+
+h3. GUI — single PromptPackage
+
+# Capture images, assign parts, set itemtype/description/MARC/prompt.
+# Create the PromptPackage (images downscaled and stored).
+# A PromptBatch of one package is created and its background job enqueued.
+# The worker catalogues it and stores a Report.
+# The GUI shows the MARC card/notes and offers Import/Retry/Delete.
+
+h3. CLI — bulk PromptPackages
+
+# Create a PromptBatch (status open).
+# Add packages (chunked) via the CLI or REST API.
+# Commit the batch: one Koha::BackgroundJob is enqueued.
+# The worker processes packages in AI batches of ai_batch_size, checkpointing progress.
+
+h1. Architecture
+
+Three layers (MVC):
+
+* Model — Store.pm (raw-DBI data access for the plugin tables).
+* Service — ImageResizer (GD), AIClient (OpenAI-compatible HTTP), Cataloguer (prompt build + response parse + reservoir stage/commit).
+* Transport — REST controller (thin) and scripts/aicataloguer CLI (thin), both calling the same service/model layer.
+
+The background job (Task.pm) subclasses Koha::BackgroundJob (type plugin_aicataloguer_ai_catalogue).
+
+h1. Data model
+
+Five plugin tables (prefix koha_plugin_fi_hypernova_aicataloguer_):
+
+* aicat_prompts — prompt templates
+* aicat_prompt_batches — 1:1 with a Koha::BackgroundJob
+* aicat_prompt_packages — the PromptPackage
+* aicat_images — downscaled images (LONGBLOB)
+* aicat_reports — AI result + reservoir references
+
+See docs/database.md for full DDL.
+
+h1. Permissions
+
+Granular sub-permissions under the editcatalogue flag:
+
+* aicat_read — read PromptPackages and reports
+* aicat_create — create local data objects (not sent to the AI)
+* aicat_useai — send PromptPackages to the AI agent
+* aicat_delete — delete PromptPackages
+
+h1. Configuration
+
+Stored in plugin_data and edited from the plugin's Configuration page:
+
+* ai_base_url
+* ai_api_key
+* ai_model
+* ai_batch_size (default 10)
+* ai_image_max_width (default 640)
+* ai_image_max_height (default 480)
+
+h1. Delivery plan
+
+* Stage 0 — design documents (done)
+* Stage 1 — scaffold, schema, authorised values, permissions, install/uninstall
+* Stage 2 — model + service + REST CRUD + image downscaling
+* Stage 3 — AI client + cataloguer (single package) + reservoir stage/commit
+* Stage 4 — background jobs + AI batching + CLI
+* Stage 5 — Vue GUI (capture, CRUD, batch/job view, config)
+* Stage 6 — permissions enforcement, hardening, packaging

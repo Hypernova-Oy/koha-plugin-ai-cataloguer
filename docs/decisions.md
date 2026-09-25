@@ -1,0 +1,128 @@
+# AI Cataloguer — Decisions
+
+Plugin: `Koha::Plugin::Fi::Hypernova::AICataloguer` (lowercase `Fi`).
+
+This document records the architectural decisions for the AI Cataloguer plugin.
+It is the single source of truth for the design. When a decision changes, update
+this file.
+
+## D1. Scope
+
+Full replacement of the old `Koha::Plugin::Fi::KohaSuomi::SelfService` plugin.
+All Self-Service code, tables (`borrower_ss_blocks`), REST API and tests are
+removed.
+
+## D2. AI backend
+
+OpenAI-compatible `chat/completions` endpoint with multimodal `image_url`
+content parts. The client is configurable via three freeform values stored in
+`plugin_data`:
+
+- `ai_base_url` (e.g. `https://api.mistral.ai/v1`, `https://api.deepseek.com`)
+- `ai_api_key`
+- `ai_model` (e.g. `pixtral-12b-2409`, `deepseek-v4-flash`)
+
+Both Mistral (pixtral) and DeepSeek are OpenAI-compatible for this purpose. The
+message shape is isolated in `AIClient` so provider quirks can be adjusted in one
+place.
+
+## D3. AI batch size
+
+`ai_batch_size`, default 10: number of PromptPackages sent to the AI in a single
+HTTP request. This amortises prompt/token overhead across cataloguing tasks.
+
+## D4. Images
+
+- Accepted types: JPEG, PNG, GIF (the formats Koha's `GD` tooling can decode).
+- Downscaled to fit within `ai_image_max_width` x `ai_image_max_height`
+  (default 640x480), preserving aspect ratio.
+- Only the downscaled image is stored (DB LONGBLOB). Originals are discarded.
+
+## D5. MARC
+
+- "MARC format / flavour": freeform text, default = Koha `marcflavour`.
+- "MARC serialization": freeform text, default = `MARCXML`.
+- Both are context passed to the AI. Only MARCXML can be staged into Koha's
+  reservoir in the first release; other serializations require conversion (future).
+
+## D6. Prompts
+
+Single source of truth is the plugin table `aicat_prompts`
+(`prompt_code`, `title`, `prompt` MEDIUMTEXT). The `AICat-Prompts` authorised
+value category is intentionally dropped (the AV `lib` column is `varchar(200)`,
+too short for a full prompt). Prompts are managed in the plugin's config screen.
+
+Placeholder substitution uses `<<PLACEHOLDER>>`:
+`<<AICat-itemtype>>`, `<<MARC-format>>`, `<<MARC-encoding>>`, `<<description>>`,
+`<<image-parts>>`. Unknown placeholders are left verbatim (with a warning). The
+resolved prompt text is stored on the PromptPackage for reproducibility.
+
+## D7. Authorised values
+
+- `AICat-itemtypes`: seeded from Koha's `itemtypes` (`itemtype` ->
+  `authorised_value`, `description` -> `lib` truncated to 200). A re-sync action
+  is exposed in the config screen.
+- `AICat-PoW-parts`: defaults Cover, Back cover, Title page, Index page,
+  Contents page.
+
+## D8. Permissions
+
+Four granular sub-permissions under the `editcatalogue` flag:
+`aicat_read`, `aicat_delete`, `aicat_useai`, `aicat_create`.
+
+## D9. No MARC editor round-trip
+
+The plugin does not track editor saves back into the report. Report actions:
+
+- View MARC card (`catalogue/showmarc.pl?importid=...&viewas=card`)
+- Retry (re-run AI on the package)
+- Import to catalogue (`C4::ImportBatch::BatchCommitRecords`)
+
+A report tracks `status` (staged -> imported) and `biblionumber` after import.
+
+## D10. Background jobs
+
+A `PromptBatch` maps 1:1 to a `Koha::BackgroundJob` (`job_id`).
+
+- GUI: one PromptPackage = one batch/job.
+- CLI: create batch -> add packages (chunked) -> commit batch -> job runs.
+
+The job processes packages in AI batches of `ai_batch_size` and checkpoints
+progress per batch so it is resumable and the UI shows granular progress without
+thousands of jobs.
+
+## D11. Batch response protocol
+
+- `\n=====\n` delimits PromptPackages in the AI response.
+- `\n-----\n` delimits a package's attributes (AI notes then MARCXML).
+- Primary parse is robust `<record>...</record>` (or `<collection>...</collection>`)
+  extraction; the delimiters are the fallback.
+
+## D12. CLI
+
+`Koha/Plugin/Fi/Hypernova/AICataloguer/scripts/aicataloguer`, a thin
+`Koha::Script`. It calls the same service layer as the REST controllers
+(MVC: Model / Service / Transport).
+
+## D13. GUI
+
+Vue 3 + Vite SPA, shipped as plugin static assets and served via
+`static_routes` -> `Static#get` under
+`/api/v1/contrib/aicataloguer/static/...`, talking to REST under
+`/api/v1/contrib/aicataloguer/...`.
+
+## D14. Tables
+
+`aicat_prompts`, `aicat_prompt_batches`, `aicat_prompt_packages`,
+`aicat_images`, `aicat_reports`.
+
+## D15. Reservoir integration
+
+- Stage: `C4::ImportBatch::AddImportBatch` + `AddBiblioToBatch`.
+- Import: `C4::ImportBatch::BatchCommitRecords`.
+- Card view: `catalogue/showmarc.pl?importid=...&viewas=card`.
+
+## Risks
+
+- LLM output parsing (D11) is experimental; covered by fixture-based unit tests
+  and one real response sample is desirable to lock the parser.
