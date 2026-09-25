@@ -64,6 +64,7 @@ All tables use the plugin-qualified prefix
 | aicat_report_id        | int(11)    | PK AUTO_INCREMENT        |
 | aicat_prompt_package_id | int(11)   | FK package               |
 | ai_notes               | text       | AI uncertainties/issues  |
+| warnings               | text       | XML fragments (prolog, <collection>, stray elements) kept for prompt tuning |
 | marcxml                | longtext   | plugin's copy of MARCXML |
 | import_batch_id        | int(11)    | reservoir batch          |
 | import_record_id       | int(11)    | reservoir record         |

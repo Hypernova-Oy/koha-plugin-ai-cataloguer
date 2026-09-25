@@ -83,6 +83,7 @@ sub catalogue_packages {
             {
                 aicat_prompt_package_id => $p->{aicat_prompt_package_id},
                 ai_notes               => $parsed->{notes},
+                warnings               => $parsed->{warnings},
                 marcxml                => $marcxml,
                 import_batch_id        => $batch_id,
                 import_record_id       => $record_id,
@@ -204,12 +205,17 @@ sub parse_section {
         $marc = ( $collection =~ /(<record\b[^>]*>.*?<\/record>)/s ) ? $1 : $collection;
     }
 
+    my @warnings;
+
     if ( defined $marc ) {
         my $notes = $text;
         $notes =~ s/\Q$marc\E//;
+        my $warn_ref;
+        ( $notes, $warn_ref ) = $class->_extract_warnings($notes);
+        push @warnings, @$warn_ref;
         $notes =~ s/[-=]{5,}//g;
         $notes =~ s/^\s+|\s+$//g;
-        return { notes => $notes, marcxml => $marc };
+        return { notes => $notes, marcxml => $marc, warnings => join( "\n", @warnings ) };
     }
 
     my $notes = '';
@@ -217,7 +223,40 @@ sub parse_section {
     $marc  //= '';
     $notes =~ s/^\s+|\s+$//g;
     $marc  =~ s/^\s+|\s+$//g;
-    return { notes => $notes, marcxml => $marc };
+    return { notes => $notes, marcxml => $marc, warnings => '' };
+}
+
+=head2 _extract_warnings
+
+Remove XML fragments (XML prolog, <collection> wrappers and other stray
+elements) from the notes and return them as warnings. These are kept for AI
+prompt tuning.
+
+=cut
+
+sub _extract_warnings {
+    my ( $class, $text ) = @_;
+    my @warnings;
+
+    # XML prolog / processing instructions
+    while ( $text =~ /(<\?[^?]*\?>)/s ) {
+        push @warnings, $1;
+        $text =~ s/\Q$1\E//;
+    }
+
+    # <collection> wrappers
+    while ( $text =~ /(<collection\b[^>]*>.*?<\/collection>)/s ) {
+        push @warnings, $1;
+        $text =~ s/\Q$1\E//;
+    }
+
+    # Any other well-formed XML element (open+close or self-closing)
+    while ( $text =~ /(<[a-zA-Z_][\w:.-]*\b[^>]*>(?:.*?<\/[a-zA-Z_][\w:.-]*\b>|[^>]*\/>))/s ) {
+        push @warnings, $1;
+        $text =~ s/\Q$1\E//;
+    }
+
+    return ( $text, \@warnings );
 }
 
 =head2 stage_marcxml

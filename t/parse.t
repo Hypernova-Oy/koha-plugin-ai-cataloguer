@@ -27,6 +27,7 @@ subtest 'parse_section extracts a <record>' => sub {
     my $p = $Cataloguer->parse_section( "Some notes\n-----\n$xml" );
     like( $p->{marcxml}, qr/<record/, 'marcxml is the record' );
     like( $p->{notes}, qr/Some notes/, 'notes preserved' );
+    is( $p->{warnings}, '', 'no warnings' );
 };
 
 subtest 'parse_section extracts a <record> from a <collection>' => sub {
@@ -34,7 +35,28 @@ subtest 'parse_section extracts a <record> from a <collection>' => sub {
     my $coll = "<collection>$rec</collection>";
     my $p = $Cataloguer->parse_section( "notes\n$coll" );
     like( $p->{marcxml}, qr/<record>/, 'inner record extracted' );
-    unlike( $p->{marcxml}, qr/<collection>/, 'collection wrapper removed' );
+    unlike( $p->{marcxml}, qr/<collection>/, 'collection removed from marcxml' );
+    is( $p->{notes}, 'notes', 'notes clean' );
+    like( $p->{warnings}, qr/<collection>/, 'collection captured as warning' );
+};
+
+subtest 'parse_section moves XML prolog + empty collection to warnings' => sub {
+    my $prolog = '<?xml version="1.0" encoding="UTF-8"?>';
+    my $rec    = '<record><leader>00000nam a2200000 a 4500</leader></record>';
+    my $p = $Cataloguer->parse_section( "Some notes\n$prolog\n<collection></collection>\n$rec" );
+    like( $p->{marcxml}, qr/<record>/, 'record extracted' );
+    like( $p->{notes}, qr/Some notes/, 'notes preserved' );
+    unlike( $p->{notes}, qr/<collection>/, 'collection dropped from notes' );
+    like( $p->{warnings}, qr/<\?xml/, 'XML prolog captured' );
+    like( $p->{warnings}, qr/<collection>/, 'empty collection captured' );
+};
+
+subtest 'parse_section moves stray XML garbage to warnings' => sub {
+    my $rec  = '<record><leader>00000nam a2200000 a 4500</leader></record>';
+    my $p = $Cataloguer->parse_section( "notes\n<garbage>junk</garbage>\n$rec" );
+    like( $p->{marcxml}, qr/<record>/, 'record extracted' );
+    is( $p->{notes}, 'notes', 'notes clean' );
+    like( $p->{warnings}, qr/<garbage>/, 'garbage captured as warning' );
 };
 
 subtest 'parse_section fallback splits on -----' => sub {

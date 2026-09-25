@@ -194,6 +194,7 @@ CREATE TABLE IF NOT EXISTS `$reports` (
   `aicat_report_id` int(11) NOT NULL AUTO_INCREMENT,
   `aicat_prompt_package_id` int(11) NOT NULL,
   `ai_notes` text,
+  `warnings` text,
   `marcxml` longtext,
   `import_batch_id` int(11) DEFAULT NULL,
   `import_record_id` int(11) DEFAULT NULL,
@@ -207,6 +208,11 @@ CREATE TABLE IF NOT EXISTS `$reports` (
     REFERENCES `$packages` (`aicat_prompt_package_id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     });
+
+    # For installs created before the warnings column was added.
+    unless ( _column_exists( $dbh, $reports, 'warnings' ) ) {
+        $dbh->do("ALTER TABLE `$reports` ADD COLUMN `warnings` text NULL AFTER `ai_notes`");
+    }
 }
 
 sub _seed_prompts {
@@ -284,6 +290,15 @@ sub _register_methods {
             }
         )->store();
     }
+}
+
+sub _column_exists {
+    my ( $dbh, $table, $column ) = @_;
+    my ($count) = $dbh->selectrow_array(
+        'SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?',
+        undef, $table, $column
+    );
+    return $count ? 1 : 0;
 }
 
 sub _qualified {

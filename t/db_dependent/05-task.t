@@ -117,6 +117,28 @@ subtest 'Task processes a batch and finishes the job' => sub {
     }
 };
 
+subtest 'catalogue_packages captures AI garbage as warnings' => sub {
+    my $batch_id = Store::create_batch( { status => 'open', created_by => 0 } );
+    my $pkg_id   = _create_package( $batch_id, 'garbage book' );
+
+    my $calls = [];
+    local *Koha::Plugin::Fi::Hypernova::AICataloguer::AIClient::catalogue = sub {
+        my ( $class, $args ) = @_;
+        push @$calls, $args;
+        return "notes here\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<collection></collection>\n"
+            . '<record xmlns="http://www.loc.gov/MARC21/slim"><leader>00000nam a2200000 a 4500</leader><controlfield tag="001">G1</controlfield></record>';
+    };
+
+    my $results = $Cataloguer->catalogue_packages( [$pkg_id] );
+    ok( $results->[0]{ok}, 'catalogued' );
+
+    my $rep = Store::latest_report_for_package($pkg_id);
+    ok( $rep, 'report created' );
+    is( $rep->{ai_notes}, 'notes here', 'notes clean' );
+    like( $rep->{warnings}, qr/<\?xml/, 'XML prolog captured in warnings' );
+    like( $rep->{warnings}, qr/<collection>/, 'collection captured in warnings' );
+};
+
 $schema->storage->txn_rollback;
 
 done_testing();

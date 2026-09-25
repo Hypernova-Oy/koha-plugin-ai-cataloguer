@@ -232,16 +232,17 @@ sub create_report {
     my $dbh = dbh;
     my $sth = $dbh->prepare(
         'INSERT INTO ' . _table('aicat_reports') .
-        ' (aicat_prompt_package_id, ai_notes, marcxml, import_batch_id, import_record_id, biblionumber, status, created_on)
-         VALUES (?,?,?,?,?,?,?,NOW())'
+        ' (aicat_prompt_package_id, ai_notes, warnings, marcxml, import_batch_id, import_record_id, biblionumber, status, created_on)
+         VALUES (?,?,?,?,?,?,?,?,NOW())'
     );
     $sth->bind_param( 1, $fields->{aicat_prompt_package_id} );
     $sth->bind_param( 2, $fields->{ai_notes} );
-    $sth->bind_param( 3, $fields->{marcxml} );
-    $sth->bind_param( 4, $fields->{import_batch_id} );
-    $sth->bind_param( 5, $fields->{import_record_id} );
-    $sth->bind_param( 6, $fields->{biblionumber} );
-    $sth->bind_param( 7, $fields->{status} // 'draft' );
+    $sth->bind_param( 3, $fields->{warnings} );
+    $sth->bind_param( 4, $fields->{marcxml} );
+    $sth->bind_param( 5, $fields->{import_batch_id} );
+    $sth->bind_param( 6, $fields->{import_record_id} );
+    $sth->bind_param( 7, $fields->{biblionumber} );
+    $sth->bind_param( 8, $fields->{status} // 'draft' );
     $sth->execute;
     return $dbh->{'mysql_insertid'};
 }

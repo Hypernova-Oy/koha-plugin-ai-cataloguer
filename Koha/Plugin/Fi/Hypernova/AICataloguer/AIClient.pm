@@ -41,13 +41,15 @@ sub catalogue {
 
     my $tx = $ua->post( $url, \%headers, $body );
 
-    if ( my $res = $tx->success ) {
+    my $res = $tx->res;
+    if ( $res && $res->is_success ) {
         my $decoded;
         try {
             $decoded = decode_json( $res->body );
         }
         catch {
-            die "AI returned a non-JSON response: $_\n";
+            my $b = defined $res->body ? substr( $res->body, 0, 500 ) : '(no body)';
+            die "AI returned a non-JSON response: $_\nBody: $b\n";
         };
         my $content = $decoded->{choices}[0]{message}{content};
         die "AI response missing content\n" unless defined $content && length $content;
@@ -56,6 +58,8 @@ sub catalogue {
 
     my ( $err, $code ) = $tx->error;
     my $detail = ref($err) ? ( $err->{message} // 'unknown error' ) : ( $err // 'unknown error' );
+    my $resbody = $res ? $res->body : '';
+    $detail .= ' | body: ' . substr( $resbody, 0, 500 ) if $resbody;
     die "AI request failed (HTTP $code): $detail\n";
 }
 
