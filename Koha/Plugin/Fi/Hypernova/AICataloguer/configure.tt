@@ -1,0 +1,42 @@
+[% WRAPPER 'wrapper-staff-tool-plugin.inc' method='configure' plugin_title='AI Cataloguer: Configuration' %]
+
+<form method="post">
+    <input type="hidden" name="class" value="[% CLASS | html %]"/>
+    <input type="hidden" name="method" value="[% METHOD | html %]"/>
+    [% INCLUDE 'csrf-token.inc' %]
+
+    <fieldset class="rows">
+        <ol>
+            <li>
+                <label for="ai_base_url">AI base URL: </label>
+                <input type="text" id="ai_base_url" name="ai_base_url" size="50" value="[% config.ai_base_url | html %]" />
+                <div class="hint">e.g. https://api.mistral.ai/v1 or https://api.deepseek.com</div>
+            </li>
+            <li>
+                <label for="ai_api_key">AI API key: </label>
+                <input type="password" id="ai_api_key" name="ai_api_key" size="50" value="[% config.ai_api_key | html %]" />
+            </li>
+            <li>
+                <label for="ai_model">AI model: </label>
+                <input type="text" id="ai_model" name="ai_model" size="50" value="[% config.ai_model | html %]" />
+            </li>
+            <li>
+                <label for="ai_batch_size">AI cataloguing batch size: </label>
+                <input type="number" id="ai_batch_size" name="ai_batch_size" value="[% config.ai_batch_size | html %]" />
+            </li>
+            <li>
+                <label for="ai_image_max_width">Max image width: </label>
+                <input type="number" id="ai_image_max_width" name="ai_image_max_width" value="[% config.ai_image_max_width | html %]" />
+            </li>
+            <li>
+                <label for="ai_image_max_height">Max image height: </label>
+                <input type="number" id="ai_image_max_height" name="ai_image_max_height" value="[% config.ai_image_max_height | html %]" />
+            </li>
+        </ol>
+    </fieldset>
+
+    <input type="hidden" name="save" value="1" />
+    <input type="submit" class="btn btn-primary" value="Save" />
+</form>
+
+[% END %]

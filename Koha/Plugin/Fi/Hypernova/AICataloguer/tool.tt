@@ -1,0 +1,33 @@
+[% WRAPPER 'wrapper-staff-tool-plugin.inc' method='tool' plugin_title='AI Cataloguer' %]
+
+<p>AI Cataloguer takes pictures of a piece of work and uses an AI model to
+create an RDA MARC21 record. The full capture/CRUD GUI is a Vue SPA (Stage 5).</p>
+
+[% IF ! config.ai_base_url || ! config.ai_model %]
+<div class="alert alert-warning">
+    AI is not configured yet.
+    <a href="/cgi-bin/koha/plugins/run.pl?class=Koha::Plugin::Fi::Hypernova::AICataloguer&method=configure">Configure the AI endpoint</a>.
+</div>
+[% END %]
+
+<h3>Prompt packages</h3>
+[% IF packages.size %]
+<table id="aicat-packages" class="table table-bordered">
+    <thead><tr><th>ID</th><th>Item type</th><th>Status</th><th>Description</th><th></th></tr></thead>
+    <tbody>
+    [% FOREACH p IN packages %]
+        <tr>
+            <td>[% p.aicat_prompt_package_id | html %]</td>
+            <td>[% p.itemtype | html %]</td>
+            <td>[% p.status | html %]</td>
+            <td>[% p.description | html %]</td>
+            <td></td>
+        </tr>
+    [% END %]
+    </tbody>
+</table>
+[% ELSE %]
+<p>No prompt packages yet.</p>
+[% END %]
+
+[% END %]

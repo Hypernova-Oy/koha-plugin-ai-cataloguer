@@ -1,28 +1,51 @@
-# koha-plugin-self-service
-Self-service permission API for Koha ILS
+# koha-plugin-ai-cataloguer
 
-# Downloading
+A Koha plugin that takes pictures of a piece of work and uses an AI model to
+create an RDA MARC21 record.
 
-From the [release page](https://github.com/Hypernova-Oy/koha-plugin-self-service/releases) you can download the relevant *.kpz file
+See `docs/` for the architecture, database schema, API contract and delivery
+plan.
 
-# Installing
+## Features
 
-Koha's Plugin System allows for you to add additional tools and reports to Koha that are specific to your library. Plugins are installed by uploading KPZ ( Koha Plugin Zip ) packages. A KPZ file is just a zip file containing the perl files, template files, and any other files necessary to make the plugin work.
+- Capture images from the browser camera or from disk, categorised by part
+  (`AICat-PoW-parts` authorised value).
+- Build a PromptPackage (images + itemtype + description + MARC format/encoding +
+  prompt) and send it to an OpenAI-compatible AI endpoint.
+- Parse the AI response (AI notes + MARCXML) and stage the record into Koha's
+  reservoir.
+- Import staged records into the catalogue, view the MARC card, or retry.
+- Bulk feeding via a background job and a CLI script.
 
-The plugin system needs to be turned on by a system administrator.
+## Configuration
 
-To set up the Koha plugin system you must first make some changes to your install.
+Open the plugin's Configuration page to set:
 
-* Change `<enable_plugins>0<enable_plugins>` to `<enable_plugins>1</enable_plugins>` in your koha-conf.xml file
-* Confirm that the path to `<pluginsdir>` exists, is correct, and is writable by the web server
-* Restart your webserver
+- AI base URL (e.g. `https://api.mistral.ai/v1`, `https://api.deepseek.com`)
+- AI API key
+- AI model (e.g. `pixtral-12b-2409`, `deepseek-v4-flash`)
+- AI cataloguing batch size (default 10)
+- Max image width/height (default 640x480)
 
-Once set up is complete you will need to alter your UseKohaPlugins system preference. On the Tools page you will see the Tools Plugins and on the Reports page you will see the Reports Plugins.
+## CLI
 
-# Updating
+    Koha/Plugin/Fi/Hypernova/AICataloguer/scripts/aicataloguer batch-create
+    ... batch-add --batch-id N --manifest FILE.json
+    ... batch-commit --batch-id N
+    ... status [--batch-id N]
 
-After updating the plugin, you must restart plack to update the new REST endpoints.
+A manifest is a JSON array of package objects:
 
-# Testing
+    [ { "description": "...", "itemtype": "BOOK",
+        "images": [ { "part": "Cover", "file": "/path/img.jpg" } ] } ]
 
-    KOHA_CONF=/etc/koha/sites/demo_1/koha-conf.xml PERL5LIB="$PERL5LIB:/usr/share/koha/lib/:." perl t/db_dependent/opening_hours.t
+## Installing
+
+Package the plugin with `./build.sh` and upload the resulting `.kpz` from
+Koha's plugin management page.
+
+## Testing
+
+    KOHA_CONF=/etc/koha/sites/demo_1/koha-conf.xml \
+      PERL5LIB="$PERL5LIB:/usr/share/koha/lib/:." \
+      prove t/00-load.t t/db_dependent/01-install.t

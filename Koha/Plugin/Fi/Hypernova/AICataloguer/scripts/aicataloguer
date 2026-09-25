@@ -1,0 +1,187 @@
+#!/usr/bin/perl
+
+# AI Cataloguer CLI
+#
+# Feed PromptPackages to the AI cataloguer programmatically.
+#
+#   aicataloguer batch-create [options]
+#   aicataloguer batch-add --batch-id N --manifest FILE.json
+#   aicataloguer batch-commit --batch-id N
+#   aicataloguer status [--batch-id N]
+
+use Modern::Perl;
+use Getopt::Long;
+use JSON;
+use File::Basename qw(fileparse);
+use File::Slurp qw(read_file);
+
+BEGIN {
+    require C4::Context;
+    my $dir = C4::Context->config('pluginsdir');
+    my @dirs = ref($dir) eq 'ARRAY' ? @$dir : ($dir);
+    push @INC, grep { defined && $_ ne '' } @dirs;
+}
+
+use Koha::Script;
+use Koha::Plugin::Fi::Hypernova::AICataloguer::Config;
+use Koha::Plugin::Fi::Hypernova::AICataloguer::Store;
+use Koha::Plugin::Fi::Hypernova::AICataloguer::ImageResizer;
+use Koha::Plugin::Fi::Hypernova::AICataloguer::Task;
+
+my $script = Koha::Script->new( { script => $0 } );
+
+my %opts;
+GetOptions(
+    \%opts,
+    'batch-id=i',
+    'manifest=s',
+    'ai-batch-size=i',
+    'marc-format=s',
+    'marc-encoding=s',
+    'prompt-code=s',
+    'itemtype=s',
+    'description=s',
+    'image=s@',
+    'help|h',
+) or die "Bad options\n";
+
+my $cmd = shift @ARGV // '';
+
+if ( $opts{help} || !$cmd ) {
+    print <<USAGE;
+Usage: aicataloguer <command> [options]
+
+Commands:
+  batch-create [--ai-batch-size N] [--marc-format X] [--marc-encoding X] [--prompt-code P]
+  batch-add    --batch-id N --manifest FILE.json
+  batch-commit --batch-id N
+  status       [--batch-id N]
+
+USAGE
+    exit 0;
+}
+
+if    ( $cmd eq 'batch-create' ) { cmd_batch_create() }
+elsif ( $cmd eq 'batch-add' )    { cmd_batch_add() }
+elsif ( $cmd eq 'batch-commit' ) { cmd_batch_commit() }
+elsif ( $cmd eq 'status' )       { cmd_status() }
+else                             { die "Unknown command: $cmd\n" }
+
+sub cmd_batch_create {
+    my $config = Config->get;
+    my $batch_id = Store::create_batch(
+        {
+            status        => 'open',
+            ai_batch_size => $opts{'ai-batch-size'} // $config->{ai_batch_size},
+            marc_format   => $opts{'marc-format'},
+            marc_encoding => $opts{'marc-encoding'},
+            prompt_code   => $opts{'prompt-code'},
+            created_by    => 0,
+        }
+    );
+    print "$batch_id\n";
+}
+
+sub cmd_batch_add {
+    die "--batch-id is required\n" unless $opts{'batch-id'};
+    die "--manifest is required\n" unless $opts{manifest};
+
+    my $raw  = read_file( $opts{manifest} );
+    my $list = JSON->new->utf8->decode($raw);
+
+    my $config = Config->get;
+    my @ids;
+    for my $pkg (@$list) {
+        push @ids, _create_package( $opts{'batch-id'}, $pkg, $config );
+    }
+    print join( "\n", @ids ), "\n";
+}
+
+sub cmd_batch_commit {
+    die "--batch-id is required\n" unless $opts{'batch-id'};
+    my $batch_id = $opts{'batch-id'};
+
+    my @pending = @{ Store::pending_packages_in_batch($batch_id) };
+    die "Batch $batch_id has no pending packages\n" unless @pending;
+
+    my $job_id = Task->new->enqueue(
+        {
+            size                  => scalar @pending,
+            aicat_prompt_batch_id => $batch_id,
+        }
+    );
+    Store::commit_batch( $batch_id, $job_id );
+    print "$job_id\n";
+}
+
+sub cmd_status {
+    if ( $opts{'batch-id'} ) {
+        my $batch = Store::get_batch( $opts{'batch-id'} );
+        die "Batch not found\n" unless $batch;
+        print "batch=$batch->{aicat_prompt_batch_id} status=$batch->{status} job_id=" . ( $batch->{job_id} // '' ) . "\n";
+        my @packages = @{ Store::list_packages( { aicat_prompt_batch_id => $batch->{aicat_prompt_batch_id} } ) };
+        my %count;
+        $count{ $_->{status} }++ for @packages;
+        print "packages: " . join( ' ', map { "$_=$count{$_}" } sort keys %count ) . "\n";
+    }
+    else {
+        for my $batch ( @{ Store::list_batches() } ) {
+            print "$batch->{aicat_prompt_batch_id}\t$batch->{status}\t" . ( $batch->{job_id} // '' ) . "\n";
+        }
+    }
+}
+
+sub _create_package {
+    my ( $batch_id, $pkg, $config ) = @_;
+
+    my $package_id = Store::create_package(
+        {
+            aicat_prompt_batch_id => $batch_id,
+            description           => $pkg->{description},
+            itemtype              => $pkg->{itemtype},
+            marc_format           => $pkg->{marc_format},
+            marc_encoding         => $pkg->{marc_encoding},
+            prompt_code           => $pkg->{prompt_code},
+            status                => 'new',
+            created_by            => 0,
+        }
+    );
+
+    my $order = 0;
+    for my $img ( @{ $pkg->{images} // [] } ) {
+        my $file = $img->{file};
+        next unless $file && -e $file;
+        my $binary = read_file( $file, binmode => ':raw' );
+        my $mime   = _mime_from_filename($file);
+        my $resized = ImageResizer->resize(
+            {
+                data       => $binary,
+                mime_type  => $mime,
+                max_width  => $config->{ai_image_max_width},
+                max_height => $config->{ai_image_max_height},
+            }
+        );
+        Store::create_image(
+            {
+                aicat_prompt_package_id => $package_id,
+                part                    => $img->{part},
+                mime_type               => $resized->{mime_type},
+                filename                => fileparse($file),
+                data                    => $resized->{data},
+                sort_order              => $order++,
+            }
+        );
+    }
+
+    return $package_id;
+}
+
+sub _mime_from_filename {
+    my ($file) = @_;
+    return 'image/png'  if $file =~ /\.png$/i;
+    return 'image/gif'  if $file =~ /\.gif$/i;
+    return 'image/jpeg' if $file =~ /\.jpe?g$/i;
+    return 'image/jpeg';
+}
+
+1;

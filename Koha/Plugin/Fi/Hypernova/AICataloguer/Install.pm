@@ -1,0 +1,294 @@
+package Koha::Plugin::Fi::Hypernova::AICataloguer::Install;
+
+# Copyright 2026 Hypernova Oy
+#
+# This file is part of Koha.
+#
+# Koha is free software; you can redistribute it and/or modify it under the
+# terms of the GNU General Public License as published by the Free Software
+# Foundation; either version 3 of the License, or (at your option) any later
+# version.
+#
+# Koha is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR
+# A PARTICULAR PURPOSE.  See the GNU General Public License for more details.
+
+use Modern::Perl;
+
+use Class::Inspector;
+use Data::Dumper;
+
+use C4::Context;
+use Koha::Logger;
+use Koha::DateUtils;
+
+use Koha::Plugins::Methods;
+use Koha::Plugins::Method;
+
+use Koha::Plugin::Fi::Hypernova::AICataloguer;
+
+our $DEFAULT_PROMPT = <<'PROMPT';
+You are a MARC cataloguing agent. Attached you find aptly named images from a piece-of-work.
+Item type: <<AICat-itemtype>>
+Description: <<description>>
+MARC format: <<MARC-format>>
+MARC serialization: <<MARC-encoding>>
+Image parts: <<image-parts>>
+Please create a MARC record out of it using the requested MARC format and serialization.
+Return only a description of any uncertainties or issues regarding the cataloguing work, and the MARC record.
+Separate the description and the MARC record with the string '\n-----\n'.
+PROMPT
+
+sub install {
+    my ( $self, $args ) = @_;
+    my $logger = Koha::Logger->get();
+
+    eval {
+        my $dbh = C4::Context->dbh;
+
+        _create_tables($self);
+        _seed_prompts($dbh);
+        _seed_authorised_values($dbh);
+        _seed_permissions($dbh);
+        _register_methods($self);
+    };
+    if ($@) {
+        $logger->error("Installing koha-plugin-ai-cataloguer failed: $@");
+        die $@;
+    }
+
+    return 1;
+}
+
+sub upgrade {
+    my ( $self, $args ) = @_;
+    my $logger = Koha::Logger->get();
+
+    eval {
+        my $dbh = C4::Context->dbh;
+
+        # Idempotent: ensure schema and seed data exist on upgrade too.
+        _create_tables($self);
+        _seed_prompts($dbh);
+        _seed_authorised_values($dbh);
+        _seed_permissions($dbh);
+        _register_methods($self);
+
+        my $dt = Koha::DateUtils::dt_from_string();
+        $self->store_data( { last_upgraded => $dt->ymd('-') . ' ' . $dt->hms(':') } );
+    };
+    if ($@) {
+        $logger->error("Upgrading koha-plugin-ai-cataloguer failed: $@");
+        die $@;
+    }
+
+    return 1;
+}
+
+sub uninstall {
+    my ( $self, $args ) = @_;
+    my $logger = Koha::Logger->get();
+
+    eval {
+        my $dbh = C4::Context->dbh;
+
+        for my $t (qw( aicat_reports aicat_images aicat_prompt_packages aicat_prompt_batches aicat_prompts )) {
+            my $table = $self->get_qualified_table_name($t);
+            $dbh->do("DROP TABLE IF EXISTS $table");
+        }
+
+        $dbh->do("DELETE FROM authorised_values WHERE category IN ('AICat-itemtypes','AICat-PoW-parts')");
+        $dbh->do("DELETE FROM authorised_value_categories WHERE category_name IN ('AICat-itemtypes','AICat-PoW-parts')");
+        $dbh->do("DELETE FROM permissions WHERE code IN ('aicat_read','aicat_delete','aicat_useai','aicat_create')");
+
+        $dbh->do( "DELETE FROM plugin_data WHERE plugin_class = ?", undef, ($self->{class}) );
+        Koha::Plugins::Methods->search({ plugin_class => $self->{class} })->delete();
+    };
+    if ($@) {
+        $logger->error("Uninstalling koha-plugin-ai-cataloguer failed: $@");
+        die $@;
+    }
+
+    return 1;
+}
+
+sub _create_tables {
+    my ($self) = @_;
+    my $dbh = C4::Context->dbh;
+
+    my $prompts  = $self->get_qualified_table_name('aicat_prompts');
+    my $batches  = $self->get_qualified_table_name('aicat_prompt_batches');
+    my $packages = $self->get_qualified_table_name('aicat_prompt_packages');
+    my $images   = $self->get_qualified_table_name('aicat_images');
+    my $reports  = $self->get_qualified_table_name('aicat_reports');
+
+    $dbh->do(qq{
+CREATE TABLE IF NOT EXISTS `$prompts` (
+  `prompt_code` varchar(80) NOT NULL,
+  `title` varchar(200) DEFAULT NULL,
+  `prompt` mediumtext NOT NULL,
+  PRIMARY KEY (`prompt_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    });
+
+    $dbh->do(qq{
+CREATE TABLE IF NOT EXISTS `$batches` (
+  `aicat_prompt_batch_id` int(11) NOT NULL AUTO_INCREMENT,
+  `job_id` int(11) DEFAULT NULL,
+  `status` varchar(32) NOT NULL DEFAULT 'open',
+  `ai_batch_size` int(11) NOT NULL DEFAULT 10,
+  `marc_format` varchar(80) DEFAULT NULL,
+  `marc_encoding` varchar(80) DEFAULT NULL,
+  `prompt_code` varchar(80) DEFAULT NULL,
+  `prompt` mediumtext,
+  `created_by` int(11) NOT NULL,
+  `created_on` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `committed_on` datetime DEFAULT NULL,
+  PRIMARY KEY (`aicat_prompt_batch_id`),
+  KEY `job_id` (`job_id`),
+  KEY `status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    });
+
+    $dbh->do(qq{
+CREATE TABLE IF NOT EXISTS `$packages` (
+  `aicat_prompt_package_id` int(11) NOT NULL AUTO_INCREMENT,
+  `aicat_prompt_batch_id` int(11) DEFAULT NULL,
+  `description` text,
+  `itemtype` varchar(80) DEFAULT NULL,
+  `marc_format` varchar(80) DEFAULT NULL,
+  `marc_encoding` varchar(80) DEFAULT NULL,
+  `prompt_code` varchar(80) DEFAULT NULL,
+  `prompt` mediumtext,
+  `status` varchar(32) NOT NULL DEFAULT 'new',
+  `error` text,
+  `created_by` int(11) NOT NULL,
+  `created_on` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`aicat_prompt_package_id`),
+  KEY `aicat_prompt_batch_id` (`aicat_prompt_batch_id`),
+  KEY `status` (`status`),
+  CONSTRAINT `fk_packages_batch` FOREIGN KEY (`aicat_prompt_batch_id`)
+    REFERENCES `$batches` (`aicat_prompt_batch_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    });
+
+    $dbh->do(qq{
+CREATE TABLE IF NOT EXISTS `$images` (
+  `aicat_image_id` int(11) NOT NULL AUTO_INCREMENT,
+  `aicat_prompt_package_id` int(11) NOT NULL,
+  `part` varchar(80) DEFAULT NULL,
+  `mime_type` varchar(100) NOT NULL,
+  `filename` varchar(255) DEFAULT NULL,
+  `data` longblob NOT NULL,
+  `sort_order` int(11) NOT NULL DEFAULT 0,
+  `created_on` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`aicat_image_id`),
+  KEY `aicat_prompt_package_id` (`aicat_prompt_package_id`),
+  CONSTRAINT `fk_images_package` FOREIGN KEY (`aicat_prompt_package_id`)
+    REFERENCES `$packages` (`aicat_prompt_package_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    });
+
+    $dbh->do(qq{
+CREATE TABLE IF NOT EXISTS `$reports` (
+  `aicat_report_id` int(11) NOT NULL AUTO_INCREMENT,
+  `aicat_prompt_package_id` int(11) NOT NULL,
+  `ai_notes` text,
+  `marcxml` longtext,
+  `import_batch_id` int(11) DEFAULT NULL,
+  `import_record_id` int(11) DEFAULT NULL,
+  `biblionumber` int(11) DEFAULT NULL,
+  `status` varchar(32) NOT NULL DEFAULT 'draft',
+  `created_on` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`aicat_report_id`),
+  KEY `aicat_prompt_package_id` (`aicat_prompt_package_id`),
+  KEY `import_record_id` (`import_record_id`),
+  CONSTRAINT `fk_reports_package` FOREIGN KEY (`aicat_prompt_package_id`)
+    REFERENCES `$packages` (`aicat_prompt_package_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    });
+}
+
+sub _seed_prompts {
+    my ($dbh) = @_;
+
+    $dbh->do(
+        "INSERT IGNORE INTO " . _qualified($dbh, 'aicat_prompts') . " (prompt_code, title, prompt) VALUES (?,?,?)",
+        undef,
+        'DEFAULT',
+        'Default RDA MARC cataloguing prompt',
+        $DEFAULT_PROMPT
+    );
+}
+
+sub _seed_authorised_values {
+    my ($dbh) = @_;
+
+    for my $category ('AICat-PoW-parts', 'AICat-itemtypes') {
+        $dbh->do(
+            "INSERT IGNORE INTO authorised_value_categories (category_name, is_system) VALUES (?,0)",
+            undef, $category
+        );
+    }
+
+    my @parts = (
+        [ 'COVER',        'Cover' ],
+        [ 'BACKCOVER',    'Back cover' ],
+        [ 'TITLEPAGE',    'Title page' ],
+        [ 'INDEXPAGE',    'Index page' ],
+        [ 'CONTENTSPAGE', 'Contents page' ],
+    );
+    for my $p (@parts) {
+        $dbh->do(
+            "INSERT IGNORE INTO authorised_values (category, authorised_value, lib) VALUES ('AICat-PoW-parts',?,?)",
+            undef, $p->[0], $p->[1]
+        );
+    }
+
+    # Seed AICat-itemtypes from Koha's itemtypes.
+    $dbh->do(q{
+        INSERT IGNORE INTO authorised_values (category, authorised_value, lib, lib_opac)
+        SELECT 'AICat-itemtypes', itemtype, LEFT(IFNULL(description,''),200), LEFT(IFNULL(description,''),200)
+        FROM itemtypes
+        WHERE itemtype IS NOT NULL AND itemtype <> ''
+    });
+}
+
+sub _seed_permissions {
+    my ($dbh) = @_;
+
+    my @perms = (
+        [ 'aicat_read',   'AI Cataloguer: read PromptPackages and reports' ],
+        [ 'aicat_create', 'AI Cataloguer: create local PromptPackages' ],
+        [ 'aicat_useai',  'AI Cataloguer: send PromptPackages to the AI agent' ],
+        [ 'aicat_delete', 'AI Cataloguer: delete PromptPackages' ],
+    );
+
+    for my $p (@perms) {
+        $dbh->do(q{
+            INSERT IGNORE INTO permissions (module_bit, code, description)
+            SELECT bit, ?, ? FROM userflags WHERE flag = 'editcatalogue'
+        }, undef, $p->[0], $p->[1]);
+    }
+}
+
+sub _register_methods {
+    my ($self) = @_;
+
+    foreach my $method ( @{ Class::Inspector->methods( $self->{class}, 'public' ) } ) {
+        next if Koha::Plugins::Methods->find( { plugin_class => $self->{class}, plugin_method => $method } );
+        Koha::Plugins::Method->new(
+            {
+                plugin_class  => $self->{class},
+                plugin_method => $method,
+            }
+        )->store();
+    }
+}
+
+sub _qualified {
+    my ($dbh, $name) = @_;
+    return 'koha_plugin_fi_hypernova_aicataloguer_' . $name;
+}
+
+1;

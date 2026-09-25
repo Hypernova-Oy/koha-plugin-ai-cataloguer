@@ -1,0 +1,171 @@
+{
+  "/prompt-batches": {
+    "get": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#list_batches",
+      "operationId": "listPromptBatches",
+      "produces": ["application/json"],
+      "responses": {
+        "200": { "description": "List of batches", "schema": { "type": "array", "items": { "type": "object" } } },
+        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+      }
+    },
+    "post": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#create_batch",
+      "operationId": "createPromptBatch",
+      "consumes": ["application/json"],
+      "produces": ["application/json"],
+      "parameters": [{ "name": "body", "in": "body", "required": false, "schema": { "type": "object" } }],
+      "responses": {
+        "201": { "description": "Created batch", "schema": { "type": "object" } },
+        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+      }
+    }
+  },
+  "/prompt-batches/{batch_id}": {
+    "get": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#get_batch",
+      "operationId": "getPromptBatch",
+      "produces": ["application/json"],
+      "parameters": [{ "name": "batch_id", "in": "path", "required": true, "type": "integer" }],
+      "responses": {
+        "200": { "description": "Batch", "schema": { "type": "object" } },
+        "404": { "description": "Not found", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } },
+        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+      }
+    }
+  },
+  "/prompt-batches/{batch_id}/packages": {
+    "post": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#add_packages",
+      "operationId": "addPromptPackages",
+      "consumes": ["application/json"],
+      "produces": ["application/json"],
+      "parameters": [
+        { "name": "batch_id", "in": "path", "required": true, "type": "integer" },
+        { "name": "body", "in": "body", "required": true, "schema": { "type": "object" } }
+      ],
+      "responses": {
+        "201": { "description": "Created packages", "schema": { "type": "object" } },
+        "404": { "description": "Not found", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } },
+        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+      }
+    }
+  },
+  "/prompt-batches/{batch_id}/commit": {
+    "post": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#commit_batch",
+      "operationId": "commitPromptBatch",
+      "produces": ["application/json"],
+      "parameters": [{ "name": "batch_id", "in": "path", "required": true, "type": "integer" }],
+      "responses": {
+        "200": { "description": "Committed", "schema": { "type": "object" } },
+        "404": { "description": "Not found", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } },
+        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+      }
+    }
+  },
+  "/prompt-packages": {
+    "get": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#list_packages",
+      "operationId": "listPromptPackages",
+      "produces": ["application/json"],
+      "parameters": [
+        { "name": "aicat_prompt_batch_id", "in": "query", "required": false, "type": "integer" },
+        { "name": "status", "in": "query", "required": false, "type": "string" }
+      ],
+      "responses": {
+        "200": { "description": "List of packages", "schema": { "type": "array", "items": { "type": "object" } } },
+        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+      }
+    },
+    "post": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#create_package",
+      "operationId": "createPromptPackage",
+      "consumes": ["application/json"],
+      "produces": ["application/json"],
+      "parameters": [{ "name": "body", "in": "body", "required": true, "schema": { "type": "object" } }],
+      "responses": {
+        "201": { "description": "Created package", "schema": { "type": "object" } },
+        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+      }
+    }
+  },
+  "/prompt-packages/{package_id}": {
+    "get": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#get_package",
+      "operationId": "getPromptPackage",
+      "produces": ["application/json"],
+      "parameters": [{ "name": "package_id", "in": "path", "required": true, "type": "integer" }],
+      "responses": {
+        "200": { "description": "Package", "schema": { "type": "object" } },
+        "404": { "description": "Not found", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } },
+        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+      }
+    },
+    "delete": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#delete_package",
+      "operationId": "deletePromptPackage",
+      "produces": ["application/json"],
+      "parameters": [{ "name": "package_id", "in": "path", "required": true, "type": "integer" }],
+      "responses": {
+        "204": { "description": "Deleted" },
+        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+      }
+    }
+  },
+  "/prompt-packages/{package_id}/retry": {
+    "post": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#retry_package",
+      "operationId": "retryPromptPackage",
+      "produces": ["application/json"],
+      "parameters": [{ "name": "package_id", "in": "path", "required": true, "type": "integer" }],
+      "responses": {
+        "200": { "description": "Retry enqueued", "schema": { "type": "object" } },
+        "404": { "description": "Not found", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } },
+        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+      }
+    }
+  },
+  "/prompt-packages/{package_id}/images/{image_id}": {
+    "get": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#get_image",
+      "operationId": "getPromptPackageImage",
+      "produces": ["image/jpeg", "image/png", "image/gif"],
+      "parameters": [
+        { "name": "package_id", "in": "path", "required": true, "type": "integer" },
+        { "name": "image_id", "in": "path", "required": true, "type": "integer" }
+      ],
+      "responses": {
+        "200": { "description": "Image data", "schema": { "type": "file" } },
+        "404": { "description": "Not found", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } },
+        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+      }
+    }
+  },
+  "/reports/{report_id}": {
+    "get": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#get_report",
+      "operationId": "getReport",
+      "produces": ["application/json"],
+      "parameters": [{ "name": "report_id", "in": "path", "required": true, "type": "integer" }],
+      "responses": {
+        "200": { "description": "Report", "schema": { "type": "object" } },
+        "404": { "description": "Not found", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } },
+        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+      }
+    }
+  },
+  "/reports/{report_id}/import": {
+    "post": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#import_report",
+      "operationId": "importReport",
+      "produces": ["application/json"],
+      "parameters": [{ "name": "report_id", "in": "path", "required": true, "type": "integer" }],
+      "responses": {
+        "200": { "description": "Imported", "schema": { "type": "object" } },
+        "404": { "description": "Not found", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } },
+        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+      }
+    }
+  }
+}

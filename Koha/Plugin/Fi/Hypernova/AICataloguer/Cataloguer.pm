@@ -1,0 +1,273 @@
+package Koha::Plugin::Fi::Hypernova::AICataloguer::Cataloguer;
+
+# Copyright 2026 Hypernova Oy
+
+use Modern::Perl;
+
+use MARC::Record;
+
+use C4::Context;
+use C4::ImportBatch qw(AddImportBatch AddBiblioToBatch BatchCommitRecords);
+
+use Koha::Plugin::Fi::Hypernova::AICataloguer::Config;
+use Koha::Plugin::Fi::Hypernova::AICataloguer::Store;
+use Koha::Plugin::Fi::Hypernova::AICataloguer::AIClient;
+
+=head2 catalogue_package
+
+Synchronous convenience wrapper for a single package.
+
+=cut
+
+sub catalogue_package {
+    my ( $class, $package_id ) = @_;
+    return $class->catalogue_packages( [$package_id] );
+}
+
+=head2 catalogue_packages
+
+Catalogue one or more packages in a single AI request (AI batching).
+
+=cut
+
+sub catalogue_packages {
+    my ( $class, $package_ids ) = @_;
+
+    my $config = Config->get;
+    die "AI base URL is not configured\n" unless $config->{ai_base_url};
+    die "AI model is not configured\n"    unless $config->{ai_model};
+
+    my @packages = grep { defined } map { Store::get_package($_) } @$package_ids;
+    die "No packages to catalogue\n" unless @packages;
+
+    for my $p (@packages) {
+        Store::update_package( $p->{aicat_prompt_package_id}, { status => 'processing', error => undef } );
+    }
+
+    my $messages = $class->build_messages( \@packages );
+    my $content  = AIClient->catalogue(
+        {
+            base_url => $config->{ai_base_url},
+            api_key  => $config->{ai_api_key},
+            model    => $config->{ai_model},
+            messages => $messages,
+        }
+    );
+
+    my $sections = $class->split_sections( $content, scalar @packages );
+
+    my @results;
+    for my $i ( 0 .. $#packages ) {
+        my $p        = $packages[$i];
+        my $parsed   = $class->parse_section( $sections->[$i] // '' );
+        my $marcxml  = $parsed->{marcxml};
+
+        my ( $batch_id, $record_id, $err );
+        if ( defined $marcxml && $marcxml =~ /<(?:record|collection)\b/i ) {
+            eval {
+                ( $batch_id, $record_id ) = $class->stage_marcxml($marcxml);
+                1;
+            } or do { $err = $@ // 'staging failed'; };
+        }
+        else {
+            $err = 'No MARC record produced by the AI';
+        }
+
+        if ($err) {
+            Store::update_package( $p->{aicat_prompt_package_id}, { status => 'failed', error => $err } );
+            push @results, { package_id => $p->{aicat_prompt_package_id}, ok => 0, error => $err };
+            next;
+        }
+
+        Store::create_report(
+            {
+                aicat_prompt_package_id => $p->{aicat_prompt_package_id},
+                ai_notes               => $parsed->{notes},
+                marcxml                => $marcxml,
+                import_batch_id        => $batch_id,
+                import_record_id       => $record_id,
+                status                 => 'draft',
+            }
+        );
+        Store::update_package( $p->{aicat_prompt_package_id}, { status => 'done', error => undef } );
+        push @results, { package_id => $p->{aicat_prompt_package_id}, ok => 1, import_record_id => $record_id };
+    }
+
+    return \@results;
+}
+
+=head2 build_messages
+
+Build the OpenAI-compatible messages array for the given packages.
+
+=cut
+
+sub build_messages {
+    my ( $class, $packages ) = @_;
+
+    my $system = 'You are a MARC cataloguing agent. You will receive '
+        . scalar(@$packages) . " cataloguing task(s).\n"
+        . "For each task, produce a description of any uncertainties or issues regarding the cataloguing work, followed by the MARC record.\n"
+        . "Separate the description and the MARC record with the string '\\n-----\\n'.\n"
+        . "Separate each task's answer with the string '\\n=====\\n'.\n"
+        . "Return only the requested sections, in task order.\n";
+
+    my @messages = ( { role => 'system', content => $system } );
+
+    for my $p (@$packages) {
+        my $prompt = $class->resolve_prompt($p);
+        my @content = ( { type => 'text', text => $prompt } );
+
+        for my $img ( @{ Store::list_images( $p->{aicat_prompt_package_id} ) } ) {
+            my $full = Store::get_image( $img->{aicat_image_id} );
+            next unless $full;
+            push @content, AIClient->image_part( { data => $full->{data}, mime_type => $full->{mime_type} } );
+        }
+
+        push @messages, { role => 'user', content => \@content };
+    }
+
+    return \@messages;
+}
+
+=head2 resolve_prompt
+
+Resolve the package's prompt template and substitute placeholders.
+
+=cut
+
+sub resolve_prompt {
+    my ( $class, $package ) = @_;
+
+    my $template = $package->{prompt};
+    if ( !$template ) {
+        my $row = Store::get_prompt( $package->{prompt_code} // 'DEFAULT' )
+            // Store::get_prompt('DEFAULT');
+        $template = $row ? $row->{prompt} : '';
+    }
+
+    my @parts = map { $_->{part} // '(unlabelled)' } @{ Store::list_images( $package->{aicat_prompt_package_id} ) };
+
+    my %vars = (
+        'AICat-itemtype' => $package->{itemtype}    // '(none)',
+        'description'    => $package->{description} // '(none)',
+        'MARC-format'    => $package->{marc_format} // C4::Context->preference('marcflavour'),
+        'MARC-encoding'  => $package->{marc_encoding} // 'MARCXML',
+        'image-parts'    => join( ', ', @parts ),
+    );
+
+    my $out = $template // '';
+    for my $k ( keys %vars ) {
+        my $v = defined $vars{$k} ? $vars{$k} : '';
+        $out =~ s/\Q<<$k>>\E/$v/g;
+    }
+
+    return $out;
+}
+
+=head2 split_sections
+
+Split an AI response into per-package sections on the '=====' delimiter.
+
+=cut
+
+sub split_sections {
+    my ( $class, $content, $expected ) = @_;
+    $content //= '';
+
+    my @sections = split( /={5,}/, $content );
+    @sections = map { s/^\s+|\s+$//gr } @sections;
+
+    while ( @sections < $expected ) {
+        push @sections, '';
+    }
+
+    return [ @sections[ 0 .. $expected - 1 ] ];
+}
+
+=head2 parse_section
+
+Extract the MARCXML and the AI notes from a single package section.
+
+=cut
+
+sub parse_section {
+    my ( $class, $text ) = @_;
+    $text //= '';
+
+    my $marc;
+    if ( $text =~ /(<record\b[^>]*>.*?<\/record>)/s ) {
+        $marc = $1;
+    }
+    elsif ( $text =~ /(<collection\b[^>]*>.*?<\/collection>)/s ) {
+        my $collection = $1;
+        $marc = ( $collection =~ /(<record\b[^>]*>.*?<\/record>)/s ) ? $1 : $collection;
+    }
+
+    if ( defined $marc ) {
+        my $notes = $text;
+        $notes =~ s/\Q$marc\E//;
+        $notes =~ s/[-=]{5,}//g;
+        $notes =~ s/^\s+|\s+$//g;
+        return { notes => $notes, marcxml => $marc };
+    }
+
+    my $notes = '';
+    ( $notes, $marc ) = split( /-{5,}/, $text, 2 );
+    $marc //= '';
+    return { notes => $notes, marcxml => $marc };
+}
+
+=head2 stage_marcxml
+
+Stage MARCXML into Koha's reservoir. Returns (batch_id, import_record_id).
+
+=cut
+
+sub stage_marcxml {
+    my ( $class, $marcxml ) = @_;
+
+    my $marcflavour = C4::Context->preference('marcflavour');
+    my $format      = $marcflavour eq 'UNIMARC' ? 'UNIMARC' : 'USMARC';
+    my $record      = MARC::Record->new_from_xml( $marcxml, 'UTF-8', $format );
+
+    my $batch_id = AddImportBatch(
+        {
+            overlay_action => 'create_new',
+            import_status  => 'staging',
+            batch_type     => 'batch',
+            file_name      => 'aicataloguer',
+            record_type    => 'biblio',
+        }
+    );
+    my $import_record_id = AddBiblioToBatch( $batch_id, 1, $record, 'UTF-8', 1 );
+
+    return ( $batch_id, $import_record_id );
+}
+
+=head2 import_report
+
+Commit a report's staged record into the catalogue.
+
+=cut
+
+sub import_report {
+    my ( $class, $report_id ) = @_;
+
+    my $report = Store::get_report($report_id) or die "Report $report_id not found\n";
+    die "Report has no import batch\n" unless $report->{import_batch_id};
+
+    my ($added) = BatchCommitRecords( { batch_id => $report->{import_batch_id}, framework => '' } );
+
+    my $biblionumber = C4::Context->dbh->selectrow_array(
+        'SELECT matched_biblionumber FROM import_biblios WHERE import_record_id = ?',
+        undef, $report->{import_record_id}
+    );
+
+    Store::update_report( $report_id, { status => 'imported', biblionumber => $biblionumber } );
+    Store::update_package( $report->{aicat_prompt_package_id}, { status => 'imported' } );
+
+    return { added => $added, biblionumber => $biblionumber };
+}
+
+1;
