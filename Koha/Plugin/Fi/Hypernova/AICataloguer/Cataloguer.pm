@@ -33,19 +33,19 @@ Catalogue one or more packages in a single AI request (AI batching).
 sub catalogue_packages {
     my ( $class, $package_ids ) = @_;
 
-    my $config = Config->get;
+    my $config = Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get;
     die "AI base URL is not configured\n" unless $config->{ai_base_url};
     die "AI model is not configured\n"    unless $config->{ai_model};
 
-    my @packages = grep { defined } map { Store::get_package($_) } @$package_ids;
+    my @packages = grep { defined } map { Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_package($_) } @$package_ids;
     die "No packages to catalogue\n" unless @packages;
 
     for my $p (@packages) {
-        Store::update_package( $p->{aicat_prompt_package_id}, { status => 'processing', error => undef } );
+        Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_package( $p->{aicat_prompt_package_id}, { status => 'processing', error => undef } );
     }
 
     my $messages = $class->build_messages( \@packages );
-    my $content  = AIClient->catalogue(
+    my $content  = Koha::Plugin::Fi::Hypernova::AICataloguer::AIClient->catalogue(
         {
             base_url => $config->{ai_base_url},
             api_key  => $config->{ai_api_key},
@@ -74,12 +74,12 @@ sub catalogue_packages {
         }
 
         if ($err) {
-            Store::update_package( $p->{aicat_prompt_package_id}, { status => 'failed', error => $err } );
+            Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_package( $p->{aicat_prompt_package_id}, { status => 'failed', error => $err } );
             push @results, { package_id => $p->{aicat_prompt_package_id}, ok => 0, error => $err };
             next;
         }
 
-        Store::create_report(
+        Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_report(
             {
                 aicat_prompt_package_id => $p->{aicat_prompt_package_id},
                 ai_notes               => $parsed->{notes},
@@ -89,7 +89,7 @@ sub catalogue_packages {
                 status                 => 'draft',
             }
         );
-        Store::update_package( $p->{aicat_prompt_package_id}, { status => 'done', error => undef } );
+        Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_package( $p->{aicat_prompt_package_id}, { status => 'done', error => undef } );
         push @results, { package_id => $p->{aicat_prompt_package_id}, ok => 1, import_record_id => $record_id };
     }
 
@@ -118,10 +118,10 @@ sub build_messages {
         my $prompt = $class->resolve_prompt($p);
         my @content = ( { type => 'text', text => $prompt } );
 
-        for my $img ( @{ Store::list_images( $p->{aicat_prompt_package_id} ) } ) {
-            my $full = Store::get_image( $img->{aicat_image_id} );
+        for my $img ( @{ Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_images( $p->{aicat_prompt_package_id} ) } ) {
+            my $full = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_image( $img->{aicat_image_id} );
             next unless $full;
-            push @content, AIClient->image_part( { data => $full->{data}, mime_type => $full->{mime_type} } );
+            push @content, Koha::Plugin::Fi::Hypernova::AICataloguer::AIClient->image_part( { data => $full->{data}, mime_type => $full->{mime_type} } );
         }
 
         push @messages, { role => 'user', content => \@content };
@@ -141,12 +141,12 @@ sub resolve_prompt {
 
     my $template = $package->{prompt};
     if ( !$template ) {
-        my $row = Store::get_prompt( $package->{prompt_code} // 'DEFAULT' )
-            // Store::get_prompt('DEFAULT');
+        my $row = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_prompt( $package->{prompt_code} // 'DEFAULT' )
+            // Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_prompt('DEFAULT');
         $template = $row ? $row->{prompt} : '';
     }
 
-    my @parts = map { $_->{part} // '(unlabelled)' } @{ Store::list_images( $package->{aicat_prompt_package_id} ) };
+    my @parts = map { $_->{part} // '(unlabelled)' } @{ Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_images( $package->{aicat_prompt_package_id} ) };
 
     my %vars = (
         'AICat-itemtype' => $package->{itemtype}    // '(none)',
@@ -214,7 +214,9 @@ sub parse_section {
 
     my $notes = '';
     ( $notes, $marc ) = split( /-{5,}/, $text, 2 );
-    $marc //= '';
+    $marc  //= '';
+    $notes =~ s/^\s+|\s+$//g;
+    $marc  =~ s/^\s+|\s+$//g;
     return { notes => $notes, marcxml => $marc };
 }
 
@@ -254,7 +256,7 @@ Commit a report's staged record into the catalogue.
 sub import_report {
     my ( $class, $report_id ) = @_;
 
-    my $report = Store::get_report($report_id) or die "Report $report_id not found\n";
+    my $report = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_report($report_id) or die "Report $report_id not found\n";
     die "Report has no import batch\n" unless $report->{import_batch_id};
 
     my ($added) = BatchCommitRecords( { batch_id => $report->{import_batch_id}, framework => '' } );
@@ -264,8 +266,8 @@ sub import_report {
         undef, $report->{import_record_id}
     );
 
-    Store::update_report( $report_id, { status => 'imported', biblionumber => $biblionumber } );
-    Store::update_package( $report->{aicat_prompt_package_id}, { status => 'imported' } );
+    Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_report( $report_id, { status => 'imported', biblionumber => $biblionumber } );
+    Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_package( $report->{aicat_prompt_package_id}, { status => 'imported' } );
 
     return { added => $added, biblionumber => $biblionumber };
 }

@@ -20,16 +20,16 @@ use Koha::Plugin::Fi::Hypernova::AICataloguer::Task;
 
 sub list_batches {
     my $c = shift->openapi->valid_input or return;
-    return $c->render( status => 200, openapi => Store::list_batches() );
+    return $c->render( status => 200, openapi => Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_batches() );
 }
 
 sub create_batch {
     my $c = shift->openapi->valid_input or return;
 
-    my $config = Config->get;
+    my $config = Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get;
     my $body   = $c->req->json // {};
 
-    my $batch_id = Store::create_batch(
+    my $batch_id = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_batch(
         {
             status        => 'open',
             ai_batch_size => $body->{ai_batch_size} // $config->{ai_batch_size},
@@ -40,12 +40,12 @@ sub create_batch {
         }
     );
 
-    return $c->render( status => 201, openapi => Store::get_batch($batch_id) );
+    return $c->render( status => 201, openapi => Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_batch($batch_id) );
 }
 
 sub get_batch {
     my $c = shift->openapi->valid_input or return;
-    my $batch = Store::get_batch( $c->validation->param('batch_id') );
+    my $batch = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_batch( $c->validation->param('batch_id') );
     return $c->render( status => 404, openapi => { error => 'Batch not found' } ) unless $batch;
     return $c->render( status => 200, openapi => $batch );
 }
@@ -54,11 +54,11 @@ sub add_packages {
     my $c = shift->openapi->valid_input or return;
 
     my $batch_id = $c->validation->param('batch_id');
-    return $c->render( status => 404, openapi => { error => 'Batch not found' } ) unless Store::get_batch($batch_id);
+    return $c->render( status => 404, openapi => { error => 'Batch not found' } ) unless Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_batch($batch_id);
 
     my $body = $c->req->json // {};
     my $packages = $body->{packages} // [];
-    my $config = Config->get;
+    my $config = Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get;
 
     my @ids;
     for my $pkg (@$packages) {
@@ -72,7 +72,7 @@ sub commit_batch {
     my $c = shift->openapi->valid_input or return;
 
     my $batch_id = $c->validation->param('batch_id');
-    my $batch = Store::get_batch($batch_id);
+    my $batch = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_batch($batch_id);
     return $c->render( status => 404, openapi => { error => 'Batch not found' } ) unless $batch;
 
     my $job_id = _commit_batch($batch_id);
@@ -86,25 +86,25 @@ sub list_packages {
     my %filter;
     $filter{aicat_prompt_batch_id} = $c->param('aicat_prompt_batch_id') if $c->param('aicat_prompt_batch_id');
     $filter{status} = $c->param('status') if $c->param('status');
-    return $c->render( status => 200, openapi => Store::list_packages( \%filter ) );
+    return $c->render( status => 200, openapi => Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_packages( \%filter ) );
 }
 
 sub get_package {
     my $c = shift->openapi->valid_input or return;
-    my $pkg = Store::get_package( $c->validation->param('package_id') );
+    my $pkg = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_package( $c->validation->param('package_id') );
     return $c->render( status => 404, openapi => { error => 'Package not found' } ) unless $pkg;
-    $pkg->{images} = Store::list_images( $pkg->{aicat_prompt_package_id} );
-    $pkg->{report} = Store::latest_report_for_package( $pkg->{aicat_prompt_package_id} );
+    $pkg->{images} = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_images( $pkg->{aicat_prompt_package_id} );
+    $pkg->{report} = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::latest_report_for_package( $pkg->{aicat_prompt_package_id} );
     return $c->render( status => 200, openapi => $pkg );
 }
 
 sub create_package {
     my $c = shift->openapi->valid_input or return;
 
-    my $config = Config->get;
+    my $config = Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get;
     my $body   = $c->req->json // {};
 
-    my $batch_id = Store::create_batch(
+    my $batch_id = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_batch(
         {
             status        => 'open',
             ai_batch_size => $config->{ai_batch_size},
@@ -123,29 +123,29 @@ sub create_package {
 
 sub delete_package {
     my $c = shift->openapi->valid_input or return;
-    Store::delete_package( $c->validation->param('package_id') );
+    Koha::Plugin::Fi::Hypernova::AICataloguer::Store::delete_package( $c->validation->param('package_id') );
     return $c->render( status => 204, openapi => '' );
 }
 
 sub retry_package {
     my $c = shift->openapi->valid_input or return;
-    my $pkg = Store::get_package( $c->validation->param('package_id') );
+    my $pkg = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_package( $c->validation->param('package_id') );
     return $c->render( status => 404, openapi => { error => 'Package not found' } ) unless $pkg;
 
-    Store::update_package( $pkg->{aicat_prompt_package_id}, { status => 'new', error => undef } );
+    Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_package( $pkg->{aicat_prompt_package_id}, { status => 'new', error => undef } );
     my $job_id;
     if ( $pkg->{aicat_prompt_batch_id} ) {
         $job_id = _commit_batch( $pkg->{aicat_prompt_batch_id} );
     }
     else {
-        my $batch_id = Store::create_batch(
+        my $batch_id = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_batch(
             {
                 status        => 'open',
-                ai_batch_size => Config->get->{ai_batch_size},
+                ai_batch_size => Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get->{ai_batch_size},
                 created_by    => _borrowernumber(),
             }
         );
-        Store::update_package( $pkg->{aicat_prompt_package_id}, { aicat_prompt_batch_id => $batch_id } );
+        Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_package( $pkg->{aicat_prompt_package_id}, { aicat_prompt_batch_id => $batch_id } );
         $job_id = _commit_batch($batch_id);
     }
 
@@ -156,7 +156,7 @@ sub retry_package {
 
 sub get_image {
     my $c = shift->openapi->valid_input or return;
-    my $image = Store::get_image( $c->validation->param('image_id') );
+    my $image = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_image( $c->validation->param('image_id') );
     return $c->render( status => 404, openapi => { error => 'Image not found' } ) unless $image;
 
     $c->res->headers->content_type( $image->{mime_type} // 'application/octet-stream' );
@@ -167,14 +167,14 @@ sub get_image {
 
 sub get_report {
     my $c = shift->openapi->valid_input or return;
-    my $report = Store::get_report( $c->validation->param('report_id') );
+    my $report = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_report( $c->validation->param('report_id') );
     return $c->render( status => 404, openapi => { error => 'Report not found' } ) unless $report;
     return $c->render( status => 200, openapi => $report );
 }
 
 sub import_report {
     my $c = shift->openapi->valid_input or return;
-    my $result = Cataloguer->import_report( $c->validation->param('report_id') );
+    my $result = Koha::Plugin::Fi::Hypernova::AICataloguer::Cataloguer->import_report( $c->validation->param('report_id') );
     return $c->render( status => 200, openapi => $result );
 }
 
@@ -187,7 +187,7 @@ sub _borrowernumber {
 sub _create_package {
     my ( $batch_id, $pkg, $config ) = @_;
 
-    my $package_id = Store::create_package(
+    my $package_id = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_package(
         {
             aicat_prompt_batch_id => $batch_id,
             description           => $pkg->{description},
@@ -207,7 +207,7 @@ sub _create_package {
         next unless defined $binary && length $binary;
 
         my $mime = $img->{mime_type} // 'image/jpeg';
-        my $resized = ImageResizer->resize(
+        my $resized = Koha::Plugin::Fi::Hypernova::AICataloguer::ImageResizer->resize(
             {
                 data       => $binary,
                 mime_type  => $mime,
@@ -216,7 +216,7 @@ sub _create_package {
             }
         );
 
-        Store::create_image(
+        Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_image(
             {
                 aicat_prompt_package_id => $package_id,
                 part                    => $img->{part},
@@ -234,17 +234,17 @@ sub _create_package {
 sub _commit_batch {
     my ($batch_id) = @_;
 
-    my @pending = @{ Store::pending_packages_in_batch($batch_id) };
+    my @pending = @{ Koha::Plugin::Fi::Hypernova::AICataloguer::Store::pending_packages_in_batch($batch_id) };
     die "Batch $batch_id has no pending packages\n" unless @pending;
 
-    my $job_id = Task->new->enqueue(
+    my $job_id = Koha::Plugin::Fi::Hypernova::AICataloguer::Task->new->enqueue(
         {
             size                  => scalar @pending,
             aicat_prompt_batch_id => $batch_id,
         }
     );
 
-    Store::commit_batch( $batch_id, $job_id );
+    Koha::Plugin::Fi::Hypernova::AICataloguer::Store::commit_batch( $batch_id, $job_id );
     return $job_id;
 }
 

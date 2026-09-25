@@ -30,16 +30,16 @@ sub process {
     my $data     = $self->decoded_data // {};
     my $batch_id = $data->{aicat_prompt_batch_id};
 
-    my $batch = Store::get_batch($batch_id) or die "Batch $batch_id not found\n";
+    my $batch = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_batch($batch_id) or die "Batch $batch_id not found\n";
     my $ai_batch_size = $batch->{ai_batch_size} || 10;
 
-    Store::update_batch( $batch_id, { status => 'running' } );
+    Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_batch( $batch_id, { status => 'running' } );
 
     my ( $done, $failed ) = ( 0, 0 );
     my @errors;
 
     while (1) {
-        my @pending = @{ Store::pending_packages_in_batch($batch_id) };
+        my @pending = @{ Koha::Plugin::Fi::Hypernova::AICataloguer::Store::pending_packages_in_batch($batch_id) };
         last unless @pending;
 
         my @chunk = splice( @pending, 0, $ai_batch_size );
@@ -47,7 +47,7 @@ sub process {
 
         my ($ok, $err);
         eval {
-            my $results = Cataloguer->catalogue_packages($ids);
+            my $results = Koha::Plugin::Fi::Hypernova::AICataloguer::Cataloguer->catalogue_packages($ids);
             for my $r (@$results) {
                 $r->{ok} ? $done++ : $failed++;
                 push @errors, $r->{error} if $r->{error};
@@ -59,7 +59,7 @@ sub process {
         unless ($ok) {
             chomp $err;
             for my $pid (@$ids) {
-                Store::update_package( $pid, { status => 'failed', error => $err } );
+                Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_package( $pid, { status => 'failed', error => $err } );
                 $failed++;
                 push @errors, $err;
                 $self->step;
@@ -67,7 +67,7 @@ sub process {
         }
     }
 
-    Store::update_batch( $batch_id, { status => 'finished' } );
+    Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_batch( $batch_id, { status => 'finished' } );
 
     my $out = { %$data, report => { total => $done + $failed, done => $done, failed => $failed } };
     if (@errors) {

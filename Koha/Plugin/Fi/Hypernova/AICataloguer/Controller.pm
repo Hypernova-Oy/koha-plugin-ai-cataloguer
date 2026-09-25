@@ -21,9 +21,9 @@ sub tool {
 
     my $template = $self->get_template( { file => 'tool.tt' } );
     $template->param(
-        packages => Store::list_packages(),
-        batches  => Store::list_batches(),
-        config   => Config->get,
+        packages => Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_packages(),
+        batches  => Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_batches(),
+        config   => Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get,
     );
     $self->output_html( $template->output() );
 }
@@ -47,7 +47,7 @@ sub configure {
         );
         die "Wrong CSRF token\n" unless $ok;
 
-        Config->set(
+        Koha::Plugin::Fi::Hypernova::AICataloguer::Config->set(
             {
                 ai_base_url         => $cgi->param('ai_base_url'),
                 ai_api_key          => $cgi->param('ai_api_key'),
@@ -65,7 +65,7 @@ sub configure {
     }
 
     my $template = $self->get_template( { file => 'configure.tt' } );
-    $template->param( config => Config->get );
+    $template->param( config => Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get );
     $self->output_html( $template->output() );
 }
 

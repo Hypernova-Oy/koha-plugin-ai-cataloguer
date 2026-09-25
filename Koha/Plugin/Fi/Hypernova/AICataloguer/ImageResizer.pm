@@ -5,6 +5,7 @@ package Koha::Plugin::Fi::Hypernova::AICataloguer::ImageResizer;
 use Modern::Perl;
 
 use GD;
+use File::Temp qw(tempfile);
 
 =head2 resize
 
@@ -23,11 +24,16 @@ sub resize {
     my $max_h = $args->{max_height} // 480;
     my $mime  = $args->{mime_type} // 'image/jpeg';
 
-    open my $fh, '<', \$data or die "Cannot open image data: $!";
-    binmode $fh;
+    # GD's C library needs a real file descriptor, so decode from a temp file
+    # rather than an in-memory scalar filehandle.
+    my ( $tmpfh, $tmpfile ) = tempfile();
+    binmode $tmpfh;
+    print $tmpfh $data;
+    close $tmpfh;
 
-    my $src = GD::Image->new($fh)
-        or die 'Cannot decode image';
+    my $src = GD::Image->new($tmpfile);
+    unlink $tmpfile;
+    die 'Cannot decode image' unless $src;
 
     my ( $w, $h ) = $src->getBounds();
     my ( $nw, $nh ) = _fit( $w, $h, $max_w, $max_h );
