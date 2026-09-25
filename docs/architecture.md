@@ -59,6 +59,20 @@
    c. store reports / mark packages done or failed;
    d. `step` per package; persist counts every batch (checkpoint/resume).
 3. `finish` with a summary report.
+## Running the background job worker
+
+Koha processes background jobs via `background_jobs_worker.pl`
+(on Debian: `/usr/share/koha/bin/workers/background_jobs_worker.pl`). This
+instance uses the **polling** notification method (`JobsNotificationMethod`),
+so no STOMP message broker is required; the worker polls the `background_jobs`
+table for `new` jobs every 10s.
+
+    /usr/share/koha/bin/workers/background_jobs_worker.pl --queue default
+
+Or process a single job synchronously (useful for tests/debug):
+
+    Koha::BackgroundJobs->find($job_id)->process($args);
+
 
 ## GUI serving
 
