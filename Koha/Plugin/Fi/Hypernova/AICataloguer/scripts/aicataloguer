@@ -2,8 +2,13 @@
 
 # AI Cataloguer CLI
 #
-# Feed PromptPackages to the AI cataloguer programmatically.
+# Feed PromptPackages to the AI cataloguer programmatically, and configure the
+# AI client.
 #
+#   aicataloguer config get
+#   aicataloguer config set [--ai-base-url X] [--ai-api-key K] [--ai-model M]
+#                           [--ai-batch-size N] [--ai-image-max-width W]
+#                           [--ai-image-max-height H]
 #   aicataloguer batch-create [options]
 #   aicataloguer batch-add --batch-id N --manifest FILE.json
 #   aicataloguer batch-commit --batch-id N
@@ -36,6 +41,11 @@ GetOptions(
     'batch-id=i',
     'manifest=s',
     'ai-batch-size=i',
+    'ai-base-url=s',
+    'ai-api-key=s',
+    'ai-model=s',
+    'ai-image-max-width=i',
+    'ai-image-max-height=i',
     'marc-format=s',
     'marc-encoding=s',
     'prompt-code=s',
@@ -56,6 +66,9 @@ Commands:
   batch-add    --batch-id N --manifest FILE.json
   batch-commit --batch-id N
   status       [--batch-id N]
+  config       get
+  config       set [--ai-base-url X] [--ai-api-key K] [--ai-model M]
+                   [--ai-batch-size N] [--ai-image-max-width W] [--ai-image-max-height H]
 
 USAGE
     exit 0;
@@ -65,11 +78,47 @@ if    ( $cmd eq 'batch-create' ) { cmd_batch_create() }
 elsif ( $cmd eq 'batch-add' )    { cmd_batch_add() }
 elsif ( $cmd eq 'batch-commit' ) { cmd_batch_commit() }
 elsif ( $cmd eq 'status' )       { cmd_status() }
+elsif ( $cmd eq 'config' )       { cmd_config() }
 else                             { die "Unknown command: $cmd\n" }
 
+sub cmd_config {
+    my $sub = shift @ARGV // 'get';
+
+    my %opt_to_key = (
+        'ai-base-url'         => 'ai_base_url',
+        'ai-api-key'          => 'ai_api_key',
+        'ai-model'            => 'ai_model',
+        'ai-batch-size'       => 'ai_batch_size',
+        'ai-image-max-width'  => 'ai_image_max_width',
+        'ai-image-max-height' => 'ai_image_max_height',
+    );
+
+    if ( $sub eq 'get' ) {
+        my $cfg = Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get;
+        for my $k ( sort keys %$cfg ) {
+            print "$k=$cfg->{$k}\n";
+        }
+    }
+    elsif ( $sub eq 'set' ) {
+        my %values;
+        for my $opt ( keys %opt_to_key ) {
+            $values{ $opt_to_key{$opt} } = $opts{$opt} if defined $opts{$opt};
+        }
+        die "Nothing to set\n" unless %values;
+
+        my $cfg = Koha::Plugin::Fi::Hypernova::AICataloguer::Config->set( \%values );
+        for my $k ( sort keys %$cfg ) {
+            print "$k=$cfg->{$k}\n";
+        }
+    }
+    else {
+        die "Unknown config subcommand: $sub\n";
+    }
+}
+
 sub cmd_batch_create {
-    my $config = Config->get;
-    my $batch_id = Store::create_batch(
+    my $config = Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get;
+    my $batch_id = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_batch(
         {
             status        => 'open',
             ai_batch_size => $opts{'ai-batch-size'} // $config->{ai_batch_size},
@@ -89,7 +138,7 @@ sub cmd_batch_add {
     my $raw  = read_file( $opts{manifest} );
     my $list = JSON->new->utf8->decode($raw);
 
-    my $config = Config->get;
+    my $config = Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get;
     my @ids;
     for my $pkg (@$list) {
         push @ids, _create_package( $opts{'batch-id'}, $pkg, $config );
@@ -101,31 +150,31 @@ sub cmd_batch_commit {
     die "--batch-id is required\n" unless $opts{'batch-id'};
     my $batch_id = $opts{'batch-id'};
 
-    my @pending = @{ Store::pending_packages_in_batch($batch_id) };
+    my @pending = @{ Koha::Plugin::Fi::Hypernova::AICataloguer::Store::pending_packages_in_batch($batch_id) };
     die "Batch $batch_id has no pending packages\n" unless @pending;
 
-    my $job_id = Task->new->enqueue(
+    my $job_id = Koha::Plugin::Fi::Hypernova::AICataloguer::Task->new->enqueue(
         {
             size                  => scalar @pending,
             aicat_prompt_batch_id => $batch_id,
         }
     );
-    Store::commit_batch( $batch_id, $job_id );
+    Koha::Plugin::Fi::Hypernova::AICataloguer::Store::commit_batch( $batch_id, $job_id );
     print "$job_id\n";
 }
 
 sub cmd_status {
     if ( $opts{'batch-id'} ) {
-        my $batch = Store::get_batch( $opts{'batch-id'} );
+        my $batch = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_batch( $opts{'batch-id'} );
         die "Batch not found\n" unless $batch;
         print "batch=$batch->{aicat_prompt_batch_id} status=$batch->{status} job_id=" . ( $batch->{job_id} // '' ) . "\n";
-        my @packages = @{ Store::list_packages( { aicat_prompt_batch_id => $batch->{aicat_prompt_batch_id} } ) };
+        my @packages = @{ Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_packages( { aicat_prompt_batch_id => $batch->{aicat_prompt_batch_id} } ) };
         my %count;
         $count{ $_->{status} }++ for @packages;
         print "packages: " . join( ' ', map { "$_=$count{$_}" } sort keys %count ) . "\n";
     }
     else {
-        for my $batch ( @{ Store::list_batches() } ) {
+        for my $batch ( @{ Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_batches() } ) {
             print "$batch->{aicat_prompt_batch_id}\t$batch->{status}\t" . ( $batch->{job_id} // '' ) . "\n";
         }
     }
@@ -134,7 +183,7 @@ sub cmd_status {
 sub _create_package {
     my ( $batch_id, $pkg, $config ) = @_;
 
-    my $package_id = Store::create_package(
+    my $package_id = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_package(
         {
             aicat_prompt_batch_id => $batch_id,
             description           => $pkg->{description},
@@ -153,7 +202,7 @@ sub _create_package {
         next unless $file && -e $file;
         my $binary = read_file( $file, binmode => ':raw' );
         my $mime   = _mime_from_filename($file);
-        my $resized = ImageResizer->resize(
+        my $resized = Koha::Plugin::Fi::Hypernova::AICataloguer::ImageResizer->resize(
             {
                 data       => $binary,
                 mime_type  => $mime,
@@ -161,7 +210,7 @@ sub _create_package {
                 max_height => $config->{ai_image_max_height},
             }
         );
-        Store::create_image(
+        Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_image(
             {
                 aicat_prompt_package_id => $package_id,
                 part                    => $img->{part},

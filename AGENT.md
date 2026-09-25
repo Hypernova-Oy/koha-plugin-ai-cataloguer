@@ -131,7 +131,8 @@ Granular sub-permissions under the editcatalogue flag:
 
 h1. Configuration
 
-Stored in plugin_data and edited from the plugin's Configuration page:
+Stored in plugin_data. Configurable via the CLI (see below) or, once Stage 5 ships,
+via the Vue Configuration page.
 
 * ai_base_url
 * ai_api_key
@@ -139,6 +140,11 @@ Stored in plugin_data and edited from the plugin's Configuration page:
 * ai_batch_size (default 10)
 * ai_image_max_width (default 640)
 * ai_image_max_height (default 480)
+
+h2. CLI configuration
+
+* `aicataloguer config get` — print all configuration values.
+* `aicataloguer config set [--ai-base-url X] [--ai-api-key K] [--ai-model M] [--ai-batch-size N] [--ai-image-max-width W] [--ai-image-max-height H]` — set the given values and print the result.
 
 h1. Delivery plan
 

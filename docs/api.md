@@ -54,12 +54,12 @@ MARCXML delimited by `\n-----\n`. Parsing prefers extracting
 
 Thin `Koha::Script` calling the service layer.
 
-- `aicataloguer batch-create [--marc-format X] [--marc-encoding X] [--prompt-code P]`
-- `aicataloguer batch-add --batch-id N --image PART:FILE ... [--itemtype T] [--description D]`
+- `aicataloguer batch-create [--ai-batch-size N] [--marc-format X] [--marc-encoding X] [--prompt-code P]`
 - `aicataloguer batch-add --batch-id N --manifest FILE.json`
 - `aicataloguer batch-commit --batch-id N`
-- `aicataloguer package-create --image PART:FILE ... [--itemtype T] [--description D]`
-- `aicataloguer status --batch-id N`
+- `aicataloguer status [--batch-id N]`
+- `aicataloguer config get`
+- `aicataloguer config set [--ai-base-url X] [--ai-api-key K] [--ai-model M] [--ai-batch-size N] [--ai-image-max-width W] [--ai-image-max-height H]`
 
 A manifest is a JSON array of package objects:
 
