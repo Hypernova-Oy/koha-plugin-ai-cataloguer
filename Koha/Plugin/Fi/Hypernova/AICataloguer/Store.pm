@@ -31,6 +31,7 @@ my %ALLOWED_COLUMNS = (
 sub _check_columns {
     my ( $table, $fields ) = @_;
     my $ok = $ALLOWED_COLUMNS{$table};
+    die "Unknown table '$table'\n" unless $ok;
     for my $c ( keys %$fields ) {
         die "Refusing to update unknown column '$c' in $table\n" unless $ok->{$c};
     }
@@ -300,6 +301,15 @@ sub commit_batch {
     dbh->do(
         'UPDATE ' . _table('aicat_prompt_batches') . ' SET status = ?, job_id = ?, committed_on = NOW() WHERE aicat_prompt_batch_id = ?',
         undef, 'queued', $job_id, $batch_id
+    );
+}
+
+sub claim_batch {
+    my ($batch_id) = @_;
+    return dbh->do(
+        'UPDATE ' . _table('aicat_prompt_batches') .
+        " SET status = 'queued', committed_on = NOW() WHERE aicat_prompt_batch_id = ? AND status NOT IN ('queued','running') AND EXISTS (SELECT 1 FROM " . _table('aicat_prompt_packages') . " WHERE aicat_prompt_batch_id = ? AND status = 'new')",
+        undef, $batch_id, $batch_id
     );
 }
 

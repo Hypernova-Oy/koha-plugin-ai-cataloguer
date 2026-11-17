@@ -46,8 +46,8 @@ Static assets: `/api/v1/contrib/aicataloguer/static/...`.
 Request: one instruction + N tasks. Each task carries itemtype, description,
 MARC format, MARC serialization, and its images (labelled by part).
 
-Response: N sections delimited by `\n=====\n`; within a section, AI notes then
-MARCXML delimited by `\n-----\n`. Parsing prefers extracting
+Response: N sections delimited by a line of exactly five equals signs (`=====`); within a section, AI notes then
+MARCXML delimited by a line of exactly five hyphens (`-----`). Parsing prefers extracting
 `<record>...</record>` / `<collection>...</collection>`; delimiters are fallback.
 
 ## CLI (`scripts/aicataloguer`)

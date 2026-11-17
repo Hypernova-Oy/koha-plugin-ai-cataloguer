@@ -93,8 +93,8 @@ thousands of jobs.
 
 ## D11. Batch response protocol
 
-- `\n=====\n` delimits PromptPackages in the AI response.
-- `\n-----\n` delimits a package's attributes (AI notes then MARCXML).
+- A line of exactly five equals signs (`=====`) delimits PromptPackages in the AI response.
+- A line of exactly five hyphens (`-----`) delimits a package's attributes (AI notes then MARCXML).
 - Primary parse is robust `<record>...</record>` (or `<collection>...</collection>`)
   extraction; the delimiters are the fallback.
 

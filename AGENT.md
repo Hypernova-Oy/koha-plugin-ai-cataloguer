@@ -54,8 +54,8 @@ h2. AI cataloguing (batching)
 h2. Batch response protocol
 
 * The AI returns one section per PromptPackage.
-* '\n=====\n' separates PromptPackages.
-* '\n-----\n' separates a package's AI notes from its MARC record.
+* A line of exactly five equals signs (=====) separates PromptPackages.
+* A line of exactly five hyphens (-----) separates a package's AI notes from its MARC record.
 * Parsing prefers extracting <record>...</record> / <collection>...</collection>; the delimiters are the fallback.
 
 h2. The Report
@@ -79,7 +79,7 @@ saves back into the report.
 h2. PromptPackage CRUD and GUI
 
 * There must be a GUI for the CRUD operations of PromptPackages.
-* The GUI is a Vue 3 + Vite SPA served as plugin static assets, talking to the plugin REST API. The old Template::Toolkit/CGI pattern is not used.
+* The GUI is a Vue 3 + Vite SPA served as plugin static assets, talking to the plugin REST API (Stage 5). Until then, interim Template::Toolkit pages (tool.tt/configure.tt) provide a read-only package/batch list and AI configuration.
 
 h2. Use cases
 

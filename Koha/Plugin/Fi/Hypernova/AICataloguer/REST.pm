@@ -244,8 +244,10 @@ sub _create_package {
 sub _commit_batch {
     my ($batch_id) = @_;
 
+    die "Batch $batch_id has no pending packages or is already being processed\n"
+        unless Koha::Plugin::Fi::Hypernova::AICataloguer::Store::claim_batch($batch_id);
+
     my @pending = @{ Koha::Plugin::Fi::Hypernova::AICataloguer::Store::pending_packages_in_batch($batch_id) };
-    die "Batch $batch_id has no pending packages\n" unless @pending;
 
     my $job_id = Koha::Plugin::Fi::Hypernova::AICataloguer::Task->new->enqueue(
         {
