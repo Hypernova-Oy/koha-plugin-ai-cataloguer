@@ -5,6 +5,7 @@ package Koha::Plugin::Fi::Hypernova::AICataloguer::Cataloguer;
 use Modern::Perl;
 
 use MARC::Record;
+use MARC::File::XML;
 
 use C4::Context;
 use C4::ImportBatch qw(AddImportBatch AddBiblioToBatch BatchCommitRecords);
@@ -109,8 +110,8 @@ sub build_messages {
     my $system = 'You are a MARC cataloguing agent. You will receive '
         . scalar(@$packages) . " cataloguing task(s).\n"
         . "For each task, produce a description of any uncertainties or issues regarding the cataloguing work, followed by the MARC record.\n"
-        . "Separate the description and the MARC record with the string '\\n-----\\n'.\n"
-        . "Separate each task's answer with the string '\\n=====\\n'.\n"
+        . "Separate the description and the MARC record with a line of exactly five hyphens (-----).\n"
+        . "Separate each task's answer with a line of exactly five equals signs (=====).\n"
         . "Return only the requested sections, in task order.\n";
 
     my @messages = ( { role => 'system', content => $system } );

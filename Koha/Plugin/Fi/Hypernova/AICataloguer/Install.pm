@@ -36,7 +36,7 @@ MARC serialization: <<MARC-encoding>>
 Image parts: <<image-parts>>
 Please create a MARC record out of it using the requested MARC format and serialization.
 Return only a description of any uncertainties or issues regarding the cataloguing work, and the MARC record.
-Separate the description and the MARC record with the string '\n-----\n'.
+Separate the description and the MARC record with a line of exactly five hyphens (-----).
 PROMPT
 
 sub install {
