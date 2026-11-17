@@ -58,6 +58,8 @@ sub add_packages {
 
     my $body = $c->req->json // {};
     my $packages = $body->{packages} // [];
+    return $c->render( status => 400, json => { error => '"packages" must be an array' } )
+        unless ref($packages) eq 'ARRAY';
     my $config = Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get;
 
     my @ids;
@@ -132,8 +134,16 @@ sub retry_package {
     my $pkg = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_package( $c->validation->param('package_id') );
     return $c->render( status => 404, openapi => { error => 'Package not found' } ) unless $pkg;
 
-    Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_package( $pkg->{aicat_prompt_package_id}, { status => 'new', error => undef } );
     my $job_id;
+    if ( $pkg->{aicat_prompt_batch_id} ) {
+        my $batch = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_batch( $pkg->{aicat_prompt_batch_id} );
+        if ( $batch && ( $batch->{status} eq 'queued' || $batch->{status} eq 'running' ) ) {
+            return $c->render( status => 409, json => { error => 'Batch is already being processed' } );
+        }
+    }
+
+    Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_package( $pkg->{aicat_prompt_package_id}, { status => 'new', error => undef } );
+
     if ( $pkg->{aicat_prompt_batch_id} ) {
         $job_id = _commit_batch( $pkg->{aicat_prompt_batch_id} );
     }

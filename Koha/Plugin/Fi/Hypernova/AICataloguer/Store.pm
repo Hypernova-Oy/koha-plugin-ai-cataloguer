@@ -19,6 +19,23 @@ sub _table {
 
 sub dbh { return C4::Context->dbh; }
 
+my %ALLOWED_COLUMNS = (
+    aicat_prompt_batches => { map { $_ => 1 }
+        qw(job_id status ai_batch_size marc_format marc_encoding prompt_code prompt committed_on created_by) },
+    aicat_prompt_packages => { map { $_ => 1 }
+        qw(aicat_prompt_batch_id description itemtype marc_format marc_encoding prompt_code prompt status error created_by) },
+    aicat_reports => { map { $_ => 1 }
+        qw(ai_notes warnings marcxml import_batch_id import_record_id biblionumber status) },
+);
+
+sub _check_columns {
+    my ( $table, $fields ) = @_;
+    my $ok = $ALLOWED_COLUMNS{$table};
+    for my $c ( keys %$fields ) {
+        die "Refusing to update unknown column '$c' in $table\n" unless $ok->{$c};
+    }
+}
+
 # --- prompts ---------------------------------------------------------------
 
 sub list_prompts {
@@ -89,6 +106,7 @@ sub list_batches {
 
 sub update_batch {
     my ($id, $fields) = @_;
+    _check_columns( 'aicat_prompt_batches', $fields );
     my @cols = grep { $_ ne 'aicat_prompt_batch_id' } keys %$fields;
     return unless @cols;
     my $set = join ', ', map { "$_ = ?" } @cols;
@@ -153,6 +171,7 @@ sub list_packages {
 
 sub update_package {
     my ($id, $fields) = @_;
+    _check_columns( 'aicat_prompt_packages', $fields );
     my @cols = grep { $_ ne 'aicat_prompt_package_id' } keys %$fields;
     return unless @cols;
     my $set = join ', ', map { "$_ = ?" } @cols;
@@ -266,6 +285,7 @@ sub latest_report_for_package {
 
 sub update_report {
     my ($id, $fields) = @_;
+    _check_columns( 'aicat_reports', $fields );
     my @cols = grep { $_ ne 'aicat_report_id' } keys %$fields;
     return unless @cols;
     my $set = join ', ', map { "$_ = ?" } @cols;
