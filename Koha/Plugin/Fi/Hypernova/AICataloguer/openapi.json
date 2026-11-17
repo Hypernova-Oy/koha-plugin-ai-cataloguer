@@ -3,6 +3,7 @@
     "get": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#list_batches",
       "operationId": "listPromptBatches",
+      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_read" } },
       "produces": ["application/json"],
       "responses": {
         "200": { "description": "List of batches", "schema": { "type": "array", "items": { "type": "object" } } },
@@ -12,6 +13,7 @@
     "post": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#create_batch",
       "operationId": "createPromptBatch",
+      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_create" } },
       "consumes": ["application/json"],
       "produces": ["application/json"],
       "parameters": [{ "name": "body", "in": "body", "required": false, "schema": { "type": "object" } }],
@@ -25,6 +27,7 @@
     "get": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#get_batch",
       "operationId": "getPromptBatch",
+      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_read" } },
       "produces": ["application/json"],
       "parameters": [{ "name": "batch_id", "in": "path", "required": true, "type": "integer" }],
       "responses": {
@@ -38,6 +41,7 @@
     "post": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#add_packages",
       "operationId": "addPromptPackages",
+      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_create" } },
       "consumes": ["application/json"],
       "produces": ["application/json"],
       "parameters": [
@@ -55,6 +59,7 @@
     "post": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#commit_batch",
       "operationId": "commitPromptBatch",
+      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_useai" } },
       "produces": ["application/json"],
       "parameters": [{ "name": "batch_id", "in": "path", "required": true, "type": "integer" }],
       "responses": {
@@ -68,6 +73,7 @@
     "get": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#list_packages",
       "operationId": "listPromptPackages",
+      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_read" } },
       "produces": ["application/json"],
       "parameters": [
         { "name": "aicat_prompt_batch_id", "in": "query", "required": false, "type": "integer" },
@@ -81,6 +87,7 @@
     "post": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#create_package",
       "operationId": "createPromptPackage",
+      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_useai" } },
       "consumes": ["application/json"],
       "produces": ["application/json"],
       "parameters": [{ "name": "body", "in": "body", "required": true, "schema": { "type": "object" } }],
@@ -94,6 +101,7 @@
     "get": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#get_package",
       "operationId": "getPromptPackage",
+      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_read" } },
       "produces": ["application/json"],
       "parameters": [{ "name": "package_id", "in": "path", "required": true, "type": "integer" }],
       "responses": {
@@ -105,6 +113,7 @@
     "delete": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#delete_package",
       "operationId": "deletePromptPackage",
+      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_delete" } },
       "produces": ["application/json"],
       "parameters": [{ "name": "package_id", "in": "path", "required": true, "type": "integer" }],
       "responses": {
@@ -117,6 +126,7 @@
     "post": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#retry_package",
       "operationId": "retryPromptPackage",
+      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_useai" } },
       "produces": ["application/json"],
       "parameters": [{ "name": "package_id", "in": "path", "required": true, "type": "integer" }],
       "responses": {
@@ -130,6 +140,7 @@
     "get": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#get_image",
       "operationId": "getPromptPackageImage",
+      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_read" } },
       "produces": ["image/jpeg", "image/png", "image/gif"],
       "parameters": [
         { "name": "package_id", "in": "path", "required": true, "type": "integer" },
@@ -146,6 +157,7 @@
     "get": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#get_report",
       "operationId": "getReport",
+      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_read" } },
       "produces": ["application/json"],
       "parameters": [{ "name": "report_id", "in": "path", "required": true, "type": "integer" }],
       "responses": {
@@ -159,6 +171,7 @@
     "post": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#import_report",
       "operationId": "importReport",
+      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_useai" } },
       "produces": ["application/json"],
       "parameters": [{ "name": "report_id", "in": "path", "required": true, "type": "integer" }],
       "responses": {

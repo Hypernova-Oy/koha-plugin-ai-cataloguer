@@ -16,6 +16,7 @@ use JSON qw(encode_json);
 
 use MIME::Base64 qw(encode_base64);
 use GD;
+use C4::Context;
 
 use t::lib::TestBuilder;
 use t::lib::Mocks;
@@ -44,7 +45,19 @@ sub _png {
     return $img->png();
 }
 
-my ( $patron, $host, $password ) = build_patron( { permissions => [] } );
+my $dbh = C4::Context->dbh;
+my ($editcatalogue_bit) = $dbh->selectrow_array(
+    'SELECT bit FROM userflags WHERE flag = ?', undef, 'editcatalogue'
+);
+
+my @all_subperms = (
+    { module => $editcatalogue_bit, subpermission => 'aicat_read' },
+    { module => $editcatalogue_bit, subpermission => 'aicat_create' },
+    { module => $editcatalogue_bit, subpermission => 'aicat_useai' },
+    { module => $editcatalogue_bit, subpermission => 'aicat_delete' },
+);
+
+my ( $patron, $host, $password ) = build_patron( { permissions => \@all_subperms } );
 my $base = $host . '/api/v1/contrib/aicataloguer';
 
 subtest 'PromptBatch CRUD' => sub {
@@ -105,6 +118,15 @@ subtest 'Commit a batch' => sub {
     $t->post_ok("$base/prompt-batches/$b/commit")->status_is(200);
     my $job_id = $t->tx->res->json->{job_id};
     ok( $job_id, 'job enqueued' );
+};
+
+subtest 'Authorization: read-only patron cannot create' => sub {
+    my ( $readonly, $ro_host, $ro_pw ) = build_patron(
+        { permissions => [ { module => $editcatalogue_bit, subpermission => 'aicat_read' } ] }
+    );
+    my $ro_t    = Test::Mojo->new('Koha::REST::V1');
+    my $ro_base = $ro_host . '/api/v1/contrib/aicataloguer';
+    $ro_t->post_ok("$ro_base/prompt-batches" => json => {})->status_is(403);
 };
 
 $schema->storage->txn_rollback;
