@@ -11,12 +11,25 @@ if [ -z "$VERSION" ]; then
 fi
 RELEASE_FILE="koha-plugin-ai-cataloguer-${VERSION}.kpz"
 echo "Building release package ${RELEASE_FILE}"
+
 rm -f "$RELEASE_FILE"
 rm -rf dist
 mkdir dist
 cp -r Koha dist/.
-(
-  cd dist
-  zip -r "../${RELEASE_FILE}" ./Koha
-)
+
+if command -v zip >/dev/null 2>&1; then
+  ( cd dist && zip -rq "../${RELEASE_FILE}" ./Koha )
+else
+  python3 - "$RELEASE_FILE" <<'PYZIP'
+import os, sys, zipfile
+out = sys.argv[1]
+with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+    for root, _dirs, files in os.walk('dist/Koha'):
+        for f in files:
+            p = os.path.join(root, f)
+            z.write(p, os.path.relpath(p, 'dist'))
+PYZIP
+fi
+
 rm -rf dist
+echo "Wrote ${RELEASE_FILE}"

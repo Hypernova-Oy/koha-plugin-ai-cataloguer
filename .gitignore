@@ -40,3 +40,6 @@ t/lib/TestBuilder.pm
 t/lib/Mocks.pm
 t/aicataloguer-credentials.yaml
 .vscode
+
+# Plugin package builds
+*.kpz
