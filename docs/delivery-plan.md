@@ -16,9 +16,9 @@ Each stage is independently testable and shippable.
 
 ## Stage 2 — Model + service + REST CRUD (done)
 
-- Model objects (PromptBatch/PromptPackage/Image/Report/Prompt).
+- `Store.pm` raw-DBI data access (prompts/batches/packages/images/reports).
 - `ImageResizer` (GD downscale) + tests.
-- `BatchService` (create/add/commit) + REST CRUD + tests.
+- REST CRUD (create/add/commit) + tests.
 
 ## Stage 3 — AI cataloguing (single package) (pipeline done; live AI pending)
 
@@ -38,4 +38,5 @@ Each stage is independently testable and shippable.
 
 ## Stage 6 — Hardening + release
 
-- Permission enforcement everywhere, error handling, docs, `build.sh`, kpz.
+- Error handling, docs, `build.sh`, kpz. (REST permission enforcement is now in
+  place via `x-koha-authorization`.)

@@ -2,12 +2,14 @@
 
 ## Layers (MVC)
 
-- **Model** — `Koha::Object` subclasses: `PromptBatch`, `PromptPackage`, `Image`,
-  `Report`, `Prompt`. Live in `Koha/Plugin/Fi/Hypernova/AICataloguer/`.
+- **Model** — `Store.pm`, raw-DBI data access for the five plugin tables
+  (`aicat_prompts`, `aicat_prompt_batches`, `aicat_prompt_packages`,
+  `aicat_images`, `aicat_reports`). No `Koha::Object` subclasses are used.
 - **Service** — business logic shared by REST and CLI:
   `ImageResizer` (GD downscale), `AIClient` (OpenAI-compatible HTTP),
-  `Cataloguer` (prompt build + response parse + reservoir stage/commit),
-  `BatchService` (create/commit batches, job orchestration).
+  `Cataloguer` (prompt build + response parse + reservoir stage/commit).
+  Batch create/commit orchestration is in the REST controller and CLI
+  (`_commit_batch`); there is no separate `BatchService` class.
 - **Transport** — thin REST controllers (`x-mojo-to` targets) and the CLI script.
   No business logic here.
 
@@ -15,7 +17,7 @@
 
 - `AICataloguer.pm` — main plugin class; metadata (namespace `aicataloguer`),
   `install`/`uninstall`/`upgrade`, `api_routes`, `static_routes`,
-  `background_tasks`, `tool`/`configure` (mount the Vue SPA).
+  `background_tasks`, `tool`/`configure` (interim Template::Toolkit pages).
 - `Install.pm` — DDL, authorised-value seeding, permission seeding, method
   registration, uninstall cleanup.
 - `AIClient.pm` — `chat/completions` POST; configurable base URL/model/key;
@@ -25,7 +27,8 @@
 - `Task.pm` — `Koha::BackgroundJob` subclass (`plugin_aicataloguer_ai_catalogue`).
 - `ImageResizer.pm` — GD-based downscale to the configured max dimensions.
 - `scripts/aicataloguer` — CLI (`Koha::Script`).
-- `src/` — Vue 3 + Vite SPA (built to a `static` bundle inside the plugin).
+- `src/` — (Stage 5, not yet implemented) Vue 3 + Vite SPA, to be built to a
+  `static` bundle inside the plugin.
 
 ## Use cases
 
@@ -55,7 +58,7 @@
 1. `start`; load batch + pending packages.
 2. Loop while pending remain:
    a. take up to `ai_batch_size` packages;
-   b. `Cataloguer->catalogue_batch(\@packages)`;
+   b. `Cataloguer->catalogue_packages(\@package_ids)`;
    c. store reports / mark packages done or failed;
    d. `step` per package; persist counts every batch (checkpoint/resume).
 3. `finish` with a summary report.
@@ -76,6 +79,8 @@ Or process a single job synchronously (useful for tests/debug):
 
 ## GUI serving
 
-- Built SPA files are served via `static_routes` -> `Static#get` under
-  `/api/v1/contrib/aicataloguer/static/...`.
-- `tool`/`configure` return a tiny HTML shell that loads the SPA bundle.
+- Currently `tool`/`configure` render interim Template::Toolkit pages
+  (`tool.tt`, `configure.tt`).
+- (Stage 5, planned) Built SPA files will be served via `static_routes` ->
+  `Static#get` under `/api/v1/contrib/aicataloguer/static/...`; `tool`/
+  `configure` will then return a tiny HTML shell that loads the SPA bundle.
