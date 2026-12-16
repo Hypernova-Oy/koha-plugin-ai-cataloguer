@@ -10,14 +10,17 @@
   `Cataloguer` (prompt build + response parse + reservoir stage/commit).
   Batch create/commit orchestration is in the REST controller and CLI
   (`_commit_batch`); there is no separate `BatchService` class.
-- **Transport** — thin REST controllers (`x-mojo-to` targets) and the CLI script.
-  No business logic here.
+- **Transport** — thin REST controllers (`x-mojo-to` targets), the CLI script,
+  and the Vue SPA in `src/` (built with Vite into the plugin bundle root). No
+  business logic in transport beyond input validation and orchestration.
 
 ## Components
 
 - `AICataloguer.pm` — main plugin class; metadata (namespace `aicataloguer`),
   `install`/`uninstall`/`upgrade`, `api_routes`, `static_routes`,
-  `background_tasks`, `tool`/`configure` (interim Template::Toolkit pages).
+  `background_tasks`, `tool`/`configure` (thin SPA shells).
+- `Controller.pm` — reads the Vite manifest and renders the thin TT shells
+  (`tool.tt`, `configure.tt`) that load the Vue bundle.
 - `Install.pm` — DDL, authorised-value seeding, permission seeding, method
   registration, uninstall cleanup.
 - `AIClient.pm` — `chat/completions` POST; configurable base URL/model/key;
@@ -27,8 +30,20 @@
 - `Task.pm` — `Koha::BackgroundJob` subclass (`plugin_aicataloguer_ai_catalogue`).
 - `ImageResizer.pm` — GD-based downscale to the configured max dimensions.
 - `scripts/aicataloguer` — CLI (`Koha::Script`).
-- `src/` — (Stage 5, not yet implemented) Vue 3 + Vite SPA, to be built to a
-  `static` bundle inside the plugin.
+- `src/` — Vue 3 + Vite SPA source (`App.vue`, views, API client, styles).
+  `npm run build` emits `index.html`, `manifest.json` and `assets/` into the
+  plugin bundle root so `static_routes` can serve them via
+  `Koha::REST::V1::Static#get`.
+
+## REST transport additions
+
+Beyond the original package/batch/report endpoints, the SPA uses:
+
+- `GET/PUT /config` — read/update AI configuration.
+- `GET /meta` — authorised values (itemtypes, parts), prompts and defaults.
+- `POST /itemtypes/resync` — refresh `AICat-itemtypes` from Koha itemtypes.
+- `GET/POST /prompts`, `DELETE /prompts/{code}` — manage prompt templates.
+- `PUT /prompt-packages/{id}` — edit package metadata.
 
 ## Use cases
 
@@ -39,7 +54,8 @@
 2. POST creates a `PromptPackage` (images downscaled and stored).
 3. The service creates a `PromptBatch` of one package and enqueues its job.
 4. The worker catalogues it (one AI batch) and stores a `Report` (reservoir refs).
-5. The SPA shows the MARC card / notes and offers Import/Retry/Delete.
+5. The SPA shows images, editable package details, MARC card / notes and offers
+   Import/Retry/Delete.
 
 ### CLI — bulk PromptPackages
 
@@ -79,8 +95,12 @@ Or process a single job synchronously (useful for tests/debug):
 
 ## GUI serving
 
-- Currently `tool`/`configure` render interim Template::Toolkit pages
-  (`tool.tt`, `configure.tt`).
-- (Stage 5, planned) Built SPA files will be served via `static_routes` ->
-  `Static#get` under `/api/v1/contrib/aicataloguer/static/...`; `tool`/
-  `configure` will then return a tiny HTML shell that loads the SPA bundle.
+- `tool` and `configure` render thin Template::Toolkit shells (`tool.tt`,
+  `configure.tt`) that load the SPA bundle. `Controller.pm` reads
+  `manifest.json` from the plugin bundle root and passes the hashed JS/CSS URLs
+  to the template.
+- Built SPA files (`index.html`, `manifest.json`, `assets/`) live in the plugin
+  bundle root and are served via `static_routes` -> `Koha::REST::V1::Static#get`
+  under `/api/v1/contrib/aicataloguer/static/...`.
+- `src/` is the source of truth; run `npm install && npm run build` after
+  frontend changes.

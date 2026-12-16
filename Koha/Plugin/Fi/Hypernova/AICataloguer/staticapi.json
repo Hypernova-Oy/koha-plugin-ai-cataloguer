@@ -1,1 +1,76 @@
-{}
+{
+  "/{filename}": {
+    "get": {
+      "x-mojo-to": "Static#get",
+      "operationId": "getAICataloguerStaticFile",
+      "produces": [
+        "application/octet-stream"
+      ],
+      "parameters": [
+        {
+          "name": "filename",
+          "in": "path",
+          "required": true,
+          "type": "string",
+          "x-mojo-placeholder": "#"
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Static file",
+          "schema": {
+            "type": "file"
+          }
+        },
+        "404": {
+          "description": "Not found",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "/assets/{filename}": {
+    "get": {
+      "x-mojo-to": "Static#get",
+      "operationId": "getAICataloguerStaticAsset",
+      "produces": [
+        "application/octet-stream"
+      ],
+      "parameters": [
+        {
+          "name": "filename",
+          "in": "path",
+          "required": true,
+          "type": "string",
+          "x-mojo-placeholder": "#"
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Static asset",
+          "schema": {
+            "type": "file"
+          }
+        },
+        "404": {
+          "description": "Not found",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

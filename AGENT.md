@@ -41,7 +41,7 @@ h2. Image capture
 
 h2. Prompts and placeholder substitution
 
-* Prompt templates live in the plugin table aicat_prompts (single source of truth). The 'AICat-Prompts' authorised value is intentionally not used (the AV 'lib' column is varchar(200), too short for a full prompt).
+* Prompt templates live in the plugin table aicat_prompts (single source of truth) and are managed from the GUI Prompts view / REST prompt endpoints. The 'AICat-Prompts' authorised value is intentionally not used (the AV 'lib' column is varchar(200), too short for a full prompt).
 * Placeholders use <<PLACEHOLDER>> syntax: <<AICat-itemtype>>, <<MARC-format>>, <<MARC-encoding>>, <<description>>, <<image-parts>>.
 * The resolved prompt text is stored on the PromptPackage for reproducibility.
 
@@ -79,7 +79,8 @@ saves back into the report.
 h2. PromptPackage CRUD and GUI
 
 * There must be a GUI for the CRUD operations of PromptPackages.
-* The GUI is a Vue 3 + Vite SPA served as plugin static assets, talking to the plugin REST API (Stage 5). Until then, interim Template::Toolkit pages (tool.tt/configure.tt) provide a read-only package/batch list and AI configuration.
+* The GUI is a Vue 3 + Vite SPA (source in src/, built bundle in the plugin root) served as plugin static assets and talking to the plugin REST API. tool.tt/configure.tt are thin Template::Toolkit shells that load the SPA.
+* Views: New package (camera/file capture with parts, itemtype, description, MARC format/encoding, prompt), Packages (filters by batch/job/status, edit/retry/delete), Batches, Prompts (prompt templates), Configure AI (config + itemtype resync).
 
 h2. Use cases
 
@@ -108,6 +109,8 @@ Three layers (MVC):
 
 The background job (Task.pm) subclasses Koha::BackgroundJob (type plugin_aicataloguer_ai_catalogue).
 
+The Vue SPA (src/) is built with Vite (`npm run build`) into the plugin bundle root (index.html, manifest.json, assets/) and served via static_routes under `/api/v1/contrib/aicataloguer/static/...`. Controller::tool/configure render thin TT shells that read manifest.json and load the bundle; tool.tt/configure.tt no longer contain application logic.
+
 h1. Data model
 
 Five plugin tables (prefix koha_plugin_fi_hypernova_aicataloguer_):
@@ -131,8 +134,8 @@ Granular sub-permissions under the editcatalogue flag:
 
 h1. Configuration
 
-Stored in plugin_data. Configurable via the CLI (see below) or, once Stage 5 ships,
-via the Vue Configuration page.
+Stored in plugin_data. Configurable via the CLI (see below) or via the Vue
+Configuration page / REST config endpoint.
 
 * ai_base_url
 * ai_api_key
@@ -153,5 +156,5 @@ h1. Delivery plan
 * Stage 2 — model + service + REST CRUD + image downscaling
 * Stage 3 — AI client + cataloguer (single package) + reservoir stage/commit
 * Stage 4 — background jobs + AI batching + CLI
-* Stage 5 — Vue GUI (capture, CRUD, batch/job view, config)
-* Stage 6 — permissions enforcement, hardening, packaging
+* Stage 5 — Vue GUI (done): capture (camera/file), CRUD, batch/job view, config, prompt management
+* Stage 6 — permissions enforcement, hardening, packaging (in progress)

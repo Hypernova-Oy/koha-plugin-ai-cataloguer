@@ -8,18 +8,20 @@ plan.
 
 ## Features
 
-- Capture images from the browser camera or from disk, categorised by part
-  (`AICat-PoW-parts` authorised value).
+- Vue 3 + Vite GUI served as plugin static assets: capture images from the
+  browser camera (with camera selection and preview) or upload from disk,
+  categorised by part (`AICat-PoW-parts` authorised value).
 - Build a PromptPackage (images + itemtype + description + MARC format/encoding +
   prompt) and send it to an OpenAI-compatible AI endpoint.
-- Parse the AI response (AI notes + MARCXML) and stage the record into Koha's
-  reservoir.
-- Import staged records into the catalogue, view the MARC card, or retry.
+- Parse the AI response (AI notes + MARCXML), stage the record into Koha's
+  reservoir, view the MARC card, import it into the catalogue, or retry.
+- Prompt template management in the GUI (`aicat_prompts`).
+- AI configuration and itemtype resync in the GUI.
 - Bulk feeding via a background job and a CLI script.
 
 ## Configuration
 
-Open the plugin's Configuration page to set:
+Open the plugin's **Configure AI** page (or use the CLI) to set:
 
 - AI base URL (e.g. `https://api.mistral.ai/v1`, `https://api.deepseek.com`)
 - AI API key
@@ -33,6 +35,8 @@ Open the plugin's Configuration page to set:
     ... batch-add --batch-id N --manifest FILE.json
     ... batch-commit --batch-id N
     ... status [--batch-id N]
+    ... config get
+    ... config set --ai-base-url URL --ai-model MODEL ...
 
 A manifest is a JSON array of package objects:
 
@@ -41,11 +45,55 @@ A manifest is a JSON array of package objects:
 
 ## Installing
 
-Package the plugin with `./build.sh` and upload the resulting `.kpz` from
-Koha's plugin management page.
+Build the frontend first if you changed anything under `src/`:
 
-## Testing
+    npm install
+    npm run build
 
-    KOHA_CONF=/etc/koha/sites/demo_1/koha-conf.xml \
-      PERL5LIB="$PERL5LIB:/usr/share/koha/lib/:." \
-      prove t/00-load.t t/db_dependent/01-install.t
+The built bundle (`index.html`, `manifest.json`, `assets/`) is committed under
+`Koha/Plugin/Fi/Hypernova/AICataloguer/` so a plain checkout is deployable.
+
+Package the plugin with `./build.sh` and install/upgrade using Koha's plugin
+management page or the `koha-plugins` CLI helper:
+
+    sudo koha-shell koha-dev-1 -c "perl /var/lib/koha/git/bin/devel/koha-plugins -l -f json"
+    sudo koha-shell koha-dev-1 -c "perl /var/lib/koha/git/bin/devel/koha-plugins -U /path/to/koha-plugin-ai-cataloguer-1.0.0.kpz"
+
+## Development environment
+
+The development checkout is installed as the plugin bundle itself, directly
+under Koha's `pluginsdir`:
+
+    /var/lib/koha/koha-dev-1/plugins
+
+Ensure `<enable_plugins>1</enable_plugins>` is set in
+`/etc/koha/sites/koha-dev-1/koha-conf.xml`. The Koha instance user
+(`koha-dev-1-koha`) must be able to read the checkout. Restart services after
+backend changes:
+
+    sudo koha-plack --restart koha-dev-1
+    sudo koha-worker --restart koha-dev-1
+
+The frontend source lives in `src/` and builds into the plugin root (the core
+`Koha::REST::V1::Static#get` handler serves plugin-bundle files under
+`/api/v1/contrib/aicataloguer/static/...`).
+
+### Running the tests
+
+Run the test suite as the Koha user (needed for `KOHA_CONF` and database
+access; the repo path is also on `PERL5LIB` via `.`):
+
+    sudo koha-shell koha-dev-1 -c 'cd /var/lib/koha/koha-dev-1/plugins && \
+      PERL5LIB="/usr/share/koha/lib:." prove t/00-load.t t/image-resizer.t t/parse.t t/db_dependent/'
+
+The REST tests use Koha's test helpers (`t/lib/TestBuilder.pm`, `t/lib/Mocks.pm`
+and `t/lib/Mocks/`) which are ignored in git; copy them from the Koha source
+tree's `t/lib/` if they are missing. The dependent tests create and roll back
+their own database fixtures.
+
+### Live browser check
+
+Log in to the staff interface, then open the plugin tool page
+(`/cgi-bin/koha/plugins/run.pl?class=Koha::Plugin::Fi::Hypernova::AICataloguer&method=tool`)
+and the configuration page (`...&method=configure`). Camera capture requires a
+secure context (HTTPS or `localhost`/`127.0.0.1`).

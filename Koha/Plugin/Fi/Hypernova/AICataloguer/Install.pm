@@ -260,6 +260,18 @@ sub _seed_authorised_values {
     });
 }
 
+sub resync_itemtypes {
+    my $dbh = C4::Context->dbh;
+    my $rows = $dbh->do(q{
+        INSERT INTO authorised_values (category, authorised_value, lib, lib_opac)
+        SELECT 'AICat-itemtypes', itemtype, LEFT(IFNULL(description,''),200), LEFT(IFNULL(description,''),200)
+        FROM itemtypes
+        WHERE itemtype IS NOT NULL AND itemtype <> ''
+        ON DUPLICATE KEY UPDATE lib = VALUES(lib), lib_opac = VALUES(lib_opac)
+    });
+    return $rows + 0;
+}
+
 sub _seed_permissions {
     my ($dbh) = @_;
 

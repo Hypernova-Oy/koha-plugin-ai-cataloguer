@@ -43,3 +43,6 @@ t/aicataloguer-credentials.yaml
 
 # Plugin package builds
 *.kpz
+
+# Local Koha test helper libraries (fetched in dev setup)
+t/lib/

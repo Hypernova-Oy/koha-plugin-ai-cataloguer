@@ -31,12 +31,23 @@ Each stage is independently testable and shippable.
 - `Task` background job; AI batching (`ai_batch_size`), chunked progress/resume.
 - CLI script + tests.
 
-## Stage 5 — Vue GUI
+## Stage 5 — Vue GUI (done)
 
-- Vue 3 + Vite SPA: capture (camera/file), CRUD, batch/job view, config.
-- `static_routes` serving + thin `tool`/`configure` mounts.
+- Vue 3 + Vite SPA in `src/`: capture (camera with device selection + preview,
+  file upload), package create/edit/list/detail (images, report, MARC card,
+  import/retry/delete), batch list with package filter, prompt management, AI
+  configuration and itemtype resync.
+- `npm run build` emits the bundle into the plugin root; `static_routes` serves
+  it via `Koha::REST::V1::Static#get`; `tool`/`configure` are thin shells that
+  read the manifest and load the bundle.
+- REST endpoints for config, meta, prompts, itemtype resync and package updates.
 
-## Stage 6 — Hardening + release
+## Stage 6 — Hardening + release (in progress)
 
-- Error handling, docs, `build.sh`, kpz. (REST permission enforcement is now in
+- Error handling, docs, `build.sh`, kpz. (REST permission enforcement is in
   place via `x-koha-authorization`.)
+- Done: live dev-instance setup in `pluginsdir`, full test suite including
+  Stage 5 REST/static tests, browser end-to-end verification (login, config,
+  camera + upload, background job with mock AI, MARC staging/import, retry,
+  delete) with screenshots.
+- Remaining: real-provider AI sample verification, release tagging/package.

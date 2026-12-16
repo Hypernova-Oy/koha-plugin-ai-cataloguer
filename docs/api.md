@@ -9,7 +9,7 @@ Static assets: `/api/v1/contrib/aicataloguer/static/...`.
 
 - `POST   /prompt-batches` — create open batch (body: optional defaults).
 - `GET    /prompt-batches` — list.
-- `GET    /prompt-batches/{id}` — get (with counts).
+- `GET    /prompt-batches/{id}` — get.
 - `POST   /prompt-batches/{id}/packages` — bulk append packages + images.
 - `POST   /prompt-batches/{id}/commit` — create/enqueue the background job.
 
@@ -17,14 +17,17 @@ Static assets: `/api/v1/contrib/aicataloguer/static/...`.
 
 - `POST   /prompt-packages` — create a single package + images; auto-creates a
   one-package batch and enqueues its job (GUI path).
-- `GET    /prompt-packages` — list (filters: batch id, job id, status).
+- `GET    /prompt-packages` — list (filters: `aicat_prompt_batch_id`, `job_id`,
+  `status`).
 - `GET    /prompt-packages/{id}` — get (with images + latest report).
+- `PUT    /prompt-packages/{id}` — update package metadata (`description`,
+  `itemtype`, `marc_format`, `marc_encoding`, `prompt_code`, `prompt`).
 - `POST   /prompt-packages/{id}/retry` — re-run AI for this package.
 - `DELETE /prompt-packages/{id}` — delete.
 
 ### Reports
 
-- `GET    /reports/{id}` — get (ai_notes, marcxml, status, reservoir refs).
+- `GET    /reports/{id}` — get (ai_notes, warnings, marcxml, status, reservoir refs).
 - `POST   /reports/{id}/import` — import the staged record into the catalogue
   (`BatchCommitRecords`); stores `biblionumber`.
 
@@ -32,14 +35,39 @@ Static assets: `/api/v1/contrib/aicataloguer/static/...`.
 
 - `GET    /prompt-packages/{id}/images/{image_id}` — binary of the downscaled image.
 
+### Configuration, metadata and prompts
+
+- `GET    /config` — get AI configuration (defaults applied).
+- `PUT    /config` — update one or more of `ai_base_url`, `ai_api_key`,
+  `ai_model`, `ai_batch_size`, `ai_image_max_width`, `ai_image_max_height`;
+  numeric limits must be positive integers.
+- `GET    /meta` — itemtypes and parts authorised values, prompts, default MARC
+  flavour/serialization, default prompt code.
+- `POST   /itemtypes/resync` — re-sync `AICat-itemtypes` from Koha's itemtypes.
+- `GET    /prompts` — list prompt templates.
+- `POST   /prompts` — create/update a prompt (`prompt_code`, `title`, `prompt`).
+- `DELETE /prompts/{prompt_code}` — delete a non-DEFAULT prompt.
+
+### Static assets
+
+- `GET    /static/{filename}` — files at the plugin bundle root (e.g.
+  `manifest.json`, `index.html`).
+- `GET    /static/assets/{filename}` — built JS/CSS assets.
+
+Served via `static_routes` using Koha's `Koha::REST::V1::Static#get`.
+
 ## Permission mapping (`x-koha-authorization`)
 
 | operation            | permission           |
 |----------------------|----------------------|
 | read                 | editcatalogue.aicat_read   |
-| create (local)       | editcatalogue.aicat_create |
+| create/update local  | editcatalogue.aicat_create |
 | send to AI / commit  | editcatalogue.aicat_useai  |
 | delete               | editcatalogue.aicat_delete |
+
+Configuration writes require `editcatalogue.aicat_useai`; prompt writes require
+`editcatalogue.aicat_create` and prompt deletion requires
+`editcatalogue.aicat_delete`.
 
 ## Batch response protocol
 

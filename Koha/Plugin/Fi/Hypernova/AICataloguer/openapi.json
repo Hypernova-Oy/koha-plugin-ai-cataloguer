@@ -3,23 +3,79 @@
     "get": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#list_batches",
       "operationId": "listPromptBatches",
-      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_read" } },
-      "produces": ["application/json"],
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_read"
+        }
+      },
+      "produces": [
+        "application/json"
+      ],
       "responses": {
-        "200": { "description": "List of batches", "schema": { "type": "array", "items": { "type": "object" } } },
-        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+        "200": {
+          "description": "List of batches",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "500": {
+          "description": "Internal error",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     },
     "post": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#create_batch",
       "operationId": "createPromptBatch",
-      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_create" } },
-      "consumes": ["application/json"],
-      "produces": ["application/json"],
-      "parameters": [{ "name": "body", "in": "body", "required": false, "schema": { "type": "object" } }],
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_create"
+        }
+      },
+      "consumes": [
+        "application/json"
+      ],
+      "produces": [
+        "application/json"
+      ],
+      "parameters": [
+        {
+          "name": "body",
+          "in": "body",
+          "required": false,
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
       "responses": {
-        "201": { "description": "Created batch", "schema": { "type": "object" } },
-        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+        "201": {
+          "description": "Created batch",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "500": {
+          "description": "Internal error",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -27,13 +83,51 @@
     "get": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#get_batch",
       "operationId": "getPromptBatch",
-      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_read" } },
-      "produces": ["application/json"],
-      "parameters": [{ "name": "batch_id", "in": "path", "required": true, "type": "integer" }],
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_read"
+        }
+      },
+      "produces": [
+        "application/json"
+      ],
+      "parameters": [
+        {
+          "name": "batch_id",
+          "in": "path",
+          "required": true,
+          "type": "integer"
+        }
+      ],
       "responses": {
-        "200": { "description": "Batch", "schema": { "type": "object" } },
-        "404": { "description": "Not found", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } },
-        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+        "200": {
+          "description": "Batch",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "404": {
+          "description": "Not found",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Internal error",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -41,17 +135,62 @@
     "post": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#add_packages",
       "operationId": "addPromptPackages",
-      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_create" } },
-      "consumes": ["application/json"],
-      "produces": ["application/json"],
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_create"
+        }
+      },
+      "consumes": [
+        "application/json"
+      ],
+      "produces": [
+        "application/json"
+      ],
       "parameters": [
-        { "name": "batch_id", "in": "path", "required": true, "type": "integer" },
-        { "name": "body", "in": "body", "required": true, "schema": { "type": "object" } }
+        {
+          "name": "batch_id",
+          "in": "path",
+          "required": true,
+          "type": "integer"
+        },
+        {
+          "name": "body",
+          "in": "body",
+          "required": true,
+          "schema": {
+            "type": "object"
+          }
+        }
       ],
       "responses": {
-        "201": { "description": "Created packages", "schema": { "type": "object" } },
-        "404": { "description": "Not found", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } },
-        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+        "201": {
+          "description": "Created packages",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "404": {
+          "description": "Not found",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Internal error",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -59,13 +198,51 @@
     "post": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#commit_batch",
       "operationId": "commitPromptBatch",
-      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_useai" } },
-      "produces": ["application/json"],
-      "parameters": [{ "name": "batch_id", "in": "path", "required": true, "type": "integer" }],
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_useai"
+        }
+      },
+      "produces": [
+        "application/json"
+      ],
+      "parameters": [
+        {
+          "name": "batch_id",
+          "in": "path",
+          "required": true,
+          "type": "integer"
+        }
+      ],
       "responses": {
-        "200": { "description": "Committed", "schema": { "type": "object" } },
-        "404": { "description": "Not found", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } },
-        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+        "200": {
+          "description": "Committed",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "404": {
+          "description": "Not found",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Internal error",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -73,27 +250,99 @@
     "get": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#list_packages",
       "operationId": "listPromptPackages",
-      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_read" } },
-      "produces": ["application/json"],
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_read"
+        }
+      },
+      "produces": [
+        "application/json"
+      ],
       "parameters": [
-        { "name": "aicat_prompt_batch_id", "in": "query", "required": false, "type": "integer" },
-        { "name": "status", "in": "query", "required": false, "type": "string" }
+        {
+          "name": "aicat_prompt_batch_id",
+          "in": "query",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "name": "status",
+          "in": "query",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "job_id",
+          "in": "query",
+          "required": false,
+          "type": "integer"
+        }
       ],
       "responses": {
-        "200": { "description": "List of packages", "schema": { "type": "array", "items": { "type": "object" } } },
-        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+        "200": {
+          "description": "List of packages",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "500": {
+          "description": "Internal error",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     },
     "post": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#create_package",
       "operationId": "createPromptPackage",
-      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_useai" } },
-      "consumes": ["application/json"],
-      "produces": ["application/json"],
-      "parameters": [{ "name": "body", "in": "body", "required": true, "schema": { "type": "object" } }],
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_useai"
+        }
+      },
+      "consumes": [
+        "application/json"
+      ],
+      "produces": [
+        "application/json"
+      ],
+      "parameters": [
+        {
+          "name": "body",
+          "in": "body",
+          "required": true,
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
       "responses": {
-        "201": { "description": "Created package", "schema": { "type": "object" } },
-        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+        "201": {
+          "description": "Created package",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "500": {
+          "description": "Internal error",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -101,24 +350,140 @@
     "get": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#get_package",
       "operationId": "getPromptPackage",
-      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_read" } },
-      "produces": ["application/json"],
-      "parameters": [{ "name": "package_id", "in": "path", "required": true, "type": "integer" }],
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_read"
+        }
+      },
+      "produces": [
+        "application/json"
+      ],
+      "parameters": [
+        {
+          "name": "package_id",
+          "in": "path",
+          "required": true,
+          "type": "integer"
+        }
+      ],
       "responses": {
-        "200": { "description": "Package", "schema": { "type": "object" } },
-        "404": { "description": "Not found", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } },
-        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+        "200": {
+          "description": "Package",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "404": {
+          "description": "Not found",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Internal error",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     },
     "delete": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#delete_package",
       "operationId": "deletePromptPackage",
-      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_delete" } },
-      "produces": ["application/json"],
-      "parameters": [{ "name": "package_id", "in": "path", "required": true, "type": "integer" }],
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_delete"
+        }
+      },
+      "produces": [
+        "application/json"
+      ],
+      "parameters": [
+        {
+          "name": "package_id",
+          "in": "path",
+          "required": true,
+          "type": "integer"
+        }
+      ],
       "responses": {
-        "204": { "description": "Deleted" },
-        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+        "204": {
+          "description": "Deleted"
+        },
+        "500": {
+          "description": "Internal error",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "put": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#update_package",
+      "operationId": "updatePromptPackage",
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_create"
+        }
+      },
+      "consumes": [
+        "application/json"
+      ],
+      "produces": [
+        "application/json"
+      ],
+      "parameters": [
+        {
+          "name": "package_id",
+          "in": "path",
+          "required": true,
+          "type": "integer"
+        },
+        {
+          "name": "body",
+          "in": "body",
+          "required": true,
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Updated package",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "404": {
+          "description": "Not found",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Internal error"
+        }
       }
     }
   },
@@ -126,13 +491,51 @@
     "post": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#retry_package",
       "operationId": "retryPromptPackage",
-      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_useai" } },
-      "produces": ["application/json"],
-      "parameters": [{ "name": "package_id", "in": "path", "required": true, "type": "integer" }],
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_useai"
+        }
+      },
+      "produces": [
+        "application/json"
+      ],
+      "parameters": [
+        {
+          "name": "package_id",
+          "in": "path",
+          "required": true,
+          "type": "integer"
+        }
+      ],
       "responses": {
-        "200": { "description": "Retry enqueued", "schema": { "type": "object" } },
-        "404": { "description": "Not found", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } },
-        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+        "200": {
+          "description": "Retry enqueued",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "404": {
+          "description": "Not found",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Internal error",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -140,16 +543,59 @@
     "get": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#get_image",
       "operationId": "getPromptPackageImage",
-      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_read" } },
-      "produces": ["image/jpeg", "image/png", "image/gif"],
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_read"
+        }
+      },
+      "produces": [
+        "image/jpeg",
+        "image/png",
+        "image/gif"
+      ],
       "parameters": [
-        { "name": "package_id", "in": "path", "required": true, "type": "integer" },
-        { "name": "image_id", "in": "path", "required": true, "type": "integer" }
+        {
+          "name": "package_id",
+          "in": "path",
+          "required": true,
+          "type": "integer"
+        },
+        {
+          "name": "image_id",
+          "in": "path",
+          "required": true,
+          "type": "integer"
+        }
       ],
       "responses": {
-        "200": { "description": "Image data", "schema": { "type": "file" } },
-        "404": { "description": "Not found", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } },
-        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+        "200": {
+          "description": "Image data",
+          "schema": {
+            "type": "file"
+          }
+        },
+        "404": {
+          "description": "Not found",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Internal error",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -157,13 +603,51 @@
     "get": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#get_report",
       "operationId": "getReport",
-      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_read" } },
-      "produces": ["application/json"],
-      "parameters": [{ "name": "report_id", "in": "path", "required": true, "type": "integer" }],
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_read"
+        }
+      },
+      "produces": [
+        "application/json"
+      ],
+      "parameters": [
+        {
+          "name": "report_id",
+          "in": "path",
+          "required": true,
+          "type": "integer"
+        }
+      ],
       "responses": {
-        "200": { "description": "Report", "schema": { "type": "object" } },
-        "404": { "description": "Not found", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } },
-        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+        "200": {
+          "description": "Report",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "404": {
+          "description": "Not found",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Internal error",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -171,13 +655,300 @@
     "post": {
       "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#import_report",
       "operationId": "importReport",
-      "x-koha-authorization": { "permissions": { "editcatalogue": "aicat_useai" } },
-      "produces": ["application/json"],
-      "parameters": [{ "name": "report_id", "in": "path", "required": true, "type": "integer" }],
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_useai"
+        }
+      },
+      "produces": [
+        "application/json"
+      ],
+      "parameters": [
+        {
+          "name": "report_id",
+          "in": "path",
+          "required": true,
+          "type": "integer"
+        }
+      ],
       "responses": {
-        "200": { "description": "Imported", "schema": { "type": "object" } },
-        "404": { "description": "Not found", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } },
-        "500": { "description": "Internal error", "schema": { "type": "object", "properties": { "error": { "type": "string" } } } }
+        "200": {
+          "description": "Imported",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "404": {
+          "description": "Not found",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Internal error",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "/config": {
+    "get": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#get_config",
+      "operationId": "getAICataloguerConfig",
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_read"
+        }
+      },
+      "produces": [
+        "application/json"
+      ],
+      "responses": {
+        "200": {
+          "description": "Configuration",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "500": {
+          "description": "Internal error"
+        }
+      }
+    },
+    "put": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#set_config",
+      "operationId": "setAICataloguerConfig",
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_useai"
+        }
+      },
+      "consumes": [
+        "application/json"
+      ],
+      "produces": [
+        "application/json"
+      ],
+      "parameters": [
+        {
+          "name": "body",
+          "in": "body",
+          "required": true,
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Updated configuration",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "400": {
+          "description": "Invalid input",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Internal error"
+        }
+      }
+    }
+  },
+  "/meta": {
+    "get": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#get_meta",
+      "operationId": "getAICataloguerMeta",
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_read"
+        }
+      },
+      "produces": [
+        "application/json"
+      ],
+      "responses": {
+        "200": {
+          "description": "Authorised values, prompts and defaults",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "500": {
+          "description": "Internal error"
+        }
+      }
+    }
+  },
+  "/itemtypes/resync": {
+    "post": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#resync_itemtypes",
+      "operationId": "resyncAICataloguerItemtypes",
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_create"
+        }
+      },
+      "produces": [
+        "application/json"
+      ],
+      "responses": {
+        "200": {
+          "description": "Itemtypes resynchronised",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "500": {
+          "description": "Internal error"
+        }
+      }
+    }
+  },
+  "/prompts": {
+    "get": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#list_prompts",
+      "operationId": "listAICataloguerPrompts",
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_read"
+        }
+      },
+      "produces": [
+        "application/json"
+      ],
+      "responses": {
+        "200": {
+          "description": "List of prompts",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "500": {
+          "description": "Internal error"
+        }
+      }
+    },
+    "post": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#save_prompt",
+      "operationId": "saveAICataloguerPrompt",
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_create"
+        }
+      },
+      "consumes": [
+        "application/json"
+      ],
+      "produces": [
+        "application/json"
+      ],
+      "parameters": [
+        {
+          "name": "body",
+          "in": "body",
+          "required": true,
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Saved prompt",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "400": {
+          "description": "Invalid input",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Internal error"
+        }
+      }
+    }
+  },
+  "/prompts/{prompt_code}": {
+    "delete": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#delete_prompt",
+      "operationId": "deleteAICataloguerPrompt",
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_delete"
+        }
+      },
+      "produces": [
+        "application/json"
+      ],
+      "parameters": [
+        {
+          "name": "prompt_code",
+          "in": "path",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "responses": {
+        "204": {
+          "description": "Deleted"
+        },
+        "400": {
+          "description": "Cannot delete default prompt",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Not found",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Internal error"
+        }
       }
     }
   }

@@ -1,0 +1,226 @@
+<script setup>
+import { computed, inject, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { api, imageUrl, partLabel } from '../api'
+
+const props = defineProps({ packageId: { type: Number, required: true } })
+const emit = defineEmits(['back', 'deleted'])
+const meta = inject('meta')
+const notify = inject('notify')
+
+const pkg = ref(null)
+const loading = ref(true)
+const saving = ref(false)
+const busy = ref(false)
+const edit = reactive({
+  description: '',
+  itemtype: '',
+  marc_format: '',
+  marc_encoding: '',
+  prompt_code: '',
+})
+let timer = null
+
+const itemtypes = computed(() => meta.value?.itemtypes || [])
+const prompts = computed(() => meta.value?.prompts || [])
+
+function syncEdit(p) {
+  edit.description = p.description || ''
+  edit.itemtype = p.itemtype || ''
+  edit.marc_format = p.marc_format || ''
+  edit.marc_encoding = p.marc_encoding || ''
+  edit.prompt_code = p.prompt_code || ''
+}
+
+async function load(showSpinner = false) {
+  if (showSpinner) loading.value = true
+  try {
+    const p = await api(`/prompt-packages/${props.packageId}`)
+    pkg.value = p
+    if (!saving.value) syncEdit(p)
+  } catch (e) {
+    notify(`Load package failed: ${e.message}`, false)
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(() => props.packageId, () => { pkg.value = null; load(true) })
+
+async function save() {
+  saving.value = true
+  try {
+    const body = {
+      description: edit.description,
+      itemtype: edit.itemtype,
+      marc_format: edit.marc_format,
+      marc_encoding: edit.marc_encoding,
+      prompt_code: edit.prompt_code,
+    }
+    const p = await api(`/prompt-packages/${props.packageId}`, { method: 'PUT', body })
+    pkg.value = { ...pkg.value, ...p }
+    notify('Package details saved.')
+  } catch (e) {
+    notify(`Save failed: ${e.message}`, false)
+  } finally {
+    saving.value = false
+  }
+}
+
+async function importReport(reportId) {
+  if (busy.value) return
+  busy.value = true
+  try {
+    const result = await api(`/reports/${reportId}/import`, { method: 'POST' })
+    notify(`Imported, biblionumber ${result.biblionumber}.`)
+    await load()
+  } catch (e) {
+    notify(`Import failed: ${e.message}`, false)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function retry() {
+  if (busy.value) return
+  busy.value = true
+  try {
+    const result = await api(`/prompt-packages/${props.packageId}/retry`, { method: 'POST' })
+    notify(`Retry enqueued (job ${result.job_id}).`)
+    await load()
+  } catch (e) {
+    notify(`Retry failed: ${e.message}`, false)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function remove() {
+  if (!window.confirm(`Delete package #${props.packageId}?`)) return
+  if (busy.value) return
+  busy.value = true
+  try {
+    await api(`/prompt-packages/${props.packageId}`, { method: 'DELETE' })
+    notify('Package deleted.')
+    emit('deleted')
+  } catch (e) {
+    notify(`Delete failed: ${e.message}`, false)
+  } finally {
+    busy.value = false
+  }
+}
+
+onMounted(() => {
+  load(true)
+  timer = setInterval(() => {
+    if (pkg.value && ['new', 'processing'].includes(pkg.value.status)) load()
+  }, 5000)
+})
+onUnmounted(() => { if (timer) clearInterval(timer) })
+</script>
+
+<template>
+  <section>
+    <div class="aicat-actions">
+      <button type="button" class="btn btn-default btn-sm" @click="emit('back')">← Back to packages</button>
+      <button type="button" class="btn btn-default btn-sm" @click="load()">Refresh</button>
+    </div>
+
+    <h2>Package #{{ packageId }}</h2>
+    <p v-if="loading && !pkg">Loading…</p>
+
+    <template v-if="pkg">
+      <p>
+        Status: <span class="badge" :class="pkg.status">{{ pkg.status }}</span>
+        <span v-if="pkg.aicat_prompt_batch_id"> · Batch {{ pkg.aicat_prompt_batch_id }}</span>
+      </p>
+      <p v-if="pkg.error" class="aicat-flash err">{{ pkg.error }}</p>
+
+      <div class="aicat-detail-section">
+        <h3>Details</h3>
+        <div class="aicat-form-grid">
+          <label for="d-itemtype">Item type</label>
+          <select id="d-itemtype" v-model="edit.itemtype">
+            <option value="">(not specified)</option>
+            <option v-for="it in itemtypes" :key="it.value" :value="it.value">
+              {{ it.value }}{{ it.label && it.label !== it.value ? ` — ${it.label}` : '' }}
+            </option>
+            <option v-if="edit.itemtype && !itemtypes.some((it) => it.value === edit.itemtype)" :value="edit.itemtype">
+              {{ edit.itemtype }}
+            </option>
+          </select>
+          <label for="d-desc">Description</label>
+          <textarea id="d-desc" v-model="edit.description" rows="3"></textarea>
+          <label for="d-format">MARC format</label>
+          <input id="d-format" v-model="edit.marc_format" type="text" />
+          <label for="d-encoding">MARC serialization</label>
+          <input id="d-encoding" v-model="edit.marc_encoding" type="text" />
+          <label for="d-prompt">Prompt template</label>
+          <select id="d-prompt" v-model="edit.prompt_code">
+            <option value="">(plugin default)</option>
+            <option v-for="p in prompts" :key="p.prompt_code" :value="p.prompt_code">
+              {{ p.prompt_code }} — {{ p.title }}
+            </option>
+            <option v-if="edit.prompt_code && !prompts.some((p) => p.prompt_code === edit.prompt_code)" :value="edit.prompt_code">
+              {{ edit.prompt_code }}
+            </option>
+          </select>
+        </div>
+        <div class="aicat-actions">
+          <button type="button" class="btn btn-default btn-sm" :disabled="saving" @click="save">Save details</button>
+        </div>
+      </div>
+
+      <div v-if="pkg.images && pkg.images.length" class="aicat-detail-section">
+        <h3>Images</h3>
+        <div class="aicat-images-grid">
+          <figure v-for="im in pkg.images" :key="im.aicat_image_id" class="aicat-image-card">
+            <img :src="imageUrl(packageId, im.aicat_image_id)" :alt="partLabel(meta, im.part)" />
+            <figcaption>{{ partLabel(meta, im.part) }}</figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <div class="aicat-detail-section">
+        <h3>Report</h3>
+        <template v-if="pkg.report">
+          <p>
+            Report #{{ pkg.report.aicat_report_id }} ·
+            Status: {{ pkg.report.status }}
+            <span v-if="pkg.report.biblionumber">
+              · biblionumber
+              <a :href="`/cgi-bin/koha/catalogue/detail.pl?biblionumber=${pkg.report.biblionumber}`" target="_blank" rel="noopener">{{ pkg.report.biblionumber }}</a>
+            </span>
+          </p>
+          <p v-if="pkg.report.import_record_id">
+            <a :href="`/cgi-bin/koha/catalogue/showmarc.pl?importid=${pkg.report.import_record_id}&amp;viewas=card`" target="_blank" rel="noopener">
+              View MARC card
+            </a>
+          </p>
+          <template v-if="pkg.report.ai_notes">
+            <h4>AI notes</h4>
+            <pre class="aicat-notes">{{ pkg.report.ai_notes }}</pre>
+          </template>
+          <template v-if="pkg.report.warnings">
+            <h4>Warnings</h4>
+            <pre class="aicat-notes">{{ pkg.report.warnings }}</pre>
+          </template>
+          <details v-if="pkg.report.marcxml">
+            <summary>MARCXML</summary>
+            <pre class="aicat-notes">{{ pkg.report.marcxml }}</pre>
+          </details>
+          <div v-if="!pkg.report.biblionumber" class="aicat-actions">
+            <button type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="importReport(pkg.report.aicat_report_id)">
+              Import into catalogue
+            </button>
+          </div>
+        </template>
+        <p v-else class="aicat-hint">No report yet — the background job has not finished cataloguing this package.</p>
+      </div>
+
+      <div class="aicat-actions">
+        <button type="button" class="btn btn-default btn-sm" :disabled="busy" @click="retry">Retry</button>
+        <button type="button" class="btn btn-danger btn-sm" :disabled="busy" @click="remove">Delete</button>
+      </div>
+    </template>
+  </section>
+</template>

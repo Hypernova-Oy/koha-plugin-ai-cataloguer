@@ -61,7 +61,7 @@ resolved prompt text is stored on the PromptPackage for reproducibility.
 
 - `AICat-itemtypes`: seeded from Koha's `itemtypes` (`itemtype` ->
   `authorised_value`, `description` -> `lib` truncated to 200). A re-sync action
-  is exposed in the config screen.
+  is exposed in the config screen (`POST /itemtypes/resync`).
 - `AICat-PoW-parts`: defaults Cover, Back cover, Title page, Index page,
   Contents page.
 
@@ -106,10 +106,14 @@ thousands of jobs.
 
 ## D13. GUI
 
-Vue 3 + Vite SPA, shipped as plugin static assets and served via
+Vue 3 + Vite SPA. Source lives in `src/`; `npm run build` emits
+`index.html`, `manifest.json` and `assets/` into the plugin bundle root (the
+directory `Koha::REST::V1::Static#get` serves). Assets are served via
 `static_routes` -> `Static#get` under
 `/api/v1/contrib/aicataloguer/static/...`, talking to REST under
-`/api/v1/contrib/aicataloguer/...`.
+`/api/v1/contrib/aicataloguer/...`. `tool.tt`/`configure.tt` are thin shells
+that load the bundle; views cover capture (camera/file), package CRUD,
+batch/job view, prompts, and AI configuration.
 
 ## D14. Tables
 

@@ -15,6 +15,7 @@ use Koha::Plugin::Fi::Hypernova::AICataloguer::Store;
 use Koha::Plugin::Fi::Hypernova::AICataloguer::ImageResizer;
 use Koha::Plugin::Fi::Hypernova::AICataloguer::Cataloguer;
 use Koha::Plugin::Fi::Hypernova::AICataloguer::Task;
+use Koha::Plugin::Fi::Hypernova::AICataloguer::Install;
 
 # --- Prompt batches --------------------------------------------------------
 
@@ -81,6 +82,103 @@ sub commit_batch {
     return $c->render( status => 200, openapi => { job_id => $job_id } );
 }
 
+# --- Configuration, metadata and prompts -----------------------------------
+
+sub get_config {
+    my $c = shift->openapi->valid_input or return;
+    return $c->render( status => 200, openapi => Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get );
+}
+
+sub set_config {
+    my $c = shift->openapi->valid_input or return;
+
+    my $body = $c->req->json // {};
+    my @keys = qw(ai_base_url ai_api_key ai_model ai_batch_size ai_image_max_width ai_image_max_height);
+    my @int_keys = qw(ai_batch_size ai_image_max_width ai_image_max_height);
+
+    my %values;
+    for my $k (@keys) {
+        next unless exists $body->{$k};
+        my $v = $body->{$k};
+        if ( grep { $_ eq $k } @int_keys ) {
+            return $c->render( status => 400, json => { error => "$k must be a positive integer" } )
+                unless defined $v && $v =~ /^\d+$/ && $v > 0;
+            $v = int($v);
+        }
+        $v = '' unless defined $v;
+        $values{$k} = $v;
+    }
+
+    my $cfg = Koha::Plugin::Fi::Hypernova::AICataloguer::Config->set( \%values );
+    return $c->render( status => 200, openapi => $cfg );
+}
+
+sub get_meta {
+    my $c = shift->openapi->valid_input or return;
+
+    my $dbh = C4::Context->dbh;
+    my $itemtypes = $dbh->selectall_arrayref(
+        "SELECT authorised_value AS value, lib AS label FROM authorised_values WHERE category = 'AICat-itemtypes' ORDER BY lib",
+        { Slice => {} }
+    );
+    my $parts = $dbh->selectall_arrayref(
+        "SELECT authorised_value AS value, lib AS label FROM authorised_values WHERE category = 'AICat-PoW-parts' ORDER BY authorised_value",
+        { Slice => {} }
+    );
+    my $prompts = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_prompts();
+
+    return $c->render(
+        status  => 200,
+        openapi => {
+            itemtypes           => $itemtypes,
+            parts               => $parts,
+            prompts             => $prompts,
+            marc_flavour        => C4::Context->preference('marcflavour'),
+            marc_encoding       => 'MARCXML',
+            default_prompt_code => 'DEFAULT',
+        }
+    );
+}
+
+sub resync_itemtypes {
+    my $c = shift->openapi->valid_input or return;
+    my $count = Koha::Plugin::Fi::Hypernova::AICataloguer::Install::resync_itemtypes();
+    return $c->render( status => 200, openapi => { count => $count } );
+}
+
+sub list_prompts {
+    my $c = shift->openapi->valid_input or return;
+    return $c->render( status => 200, openapi => Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_prompts() );
+}
+
+sub save_prompt {
+    my $c = shift->openapi->valid_input or return;
+
+    my $body = $c->req->json // {};
+    my $code = $body->{prompt_code};
+    my $prompt = $body->{prompt};
+    return $c->render( status => 400, json => { error => 'prompt_code is required' } )
+        unless defined $code && $code =~ /^[A-Za-z0-9_-]{1,80}$/;
+    return $c->render( status => 400, json => { error => 'prompt is required' } )
+        unless defined $prompt && length $prompt;
+
+    Koha::Plugin::Fi::Hypernova::AICataloguer::Store::save_prompt( $code, $body->{title} // $code, $prompt );
+    return $c->render( status => 200, openapi => Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_prompt($code) );
+}
+
+sub delete_prompt {
+    my $c = shift->openapi->valid_input or return;
+
+    my $code = $c->validation->param('prompt_code');
+    return $c->render( status => 400, json => { error => 'Cannot delete the DEFAULT prompt' } )
+        if $code eq 'DEFAULT';
+    return $c->render( status => 404, openapi => { error => 'Prompt not found' } )
+        unless Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_prompt($code);
+
+    Koha::Plugin::Fi::Hypernova::AICataloguer::Store::delete_prompt($code);
+    return $c->render( status => 204, openapi => '' );
+}
+
 # --- Prompt packages -------------------------------------------------------
 
 sub list_packages {
@@ -88,6 +186,7 @@ sub list_packages {
     my %filter;
     $filter{aicat_prompt_batch_id} = $c->param('aicat_prompt_batch_id') if $c->param('aicat_prompt_batch_id');
     $filter{status} = $c->param('status') if $c->param('status');
+    $filter{job_id} = $c->param('job_id') if $c->param('job_id');
     return $c->render( status => 200, openapi => Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_packages( \%filter ) );
 }
 
@@ -98,6 +197,21 @@ sub get_package {
     $pkg->{images} = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_images( $pkg->{aicat_prompt_package_id} );
     $pkg->{report} = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::latest_report_for_package( $pkg->{aicat_prompt_package_id} );
     return $c->render( status => 200, openapi => $pkg );
+}
+
+sub update_package {
+    my $c = shift->openapi->valid_input or return;
+    my $package_id = $c->validation->param('package_id');
+    return $c->render( status => 404, openapi => { error => 'Package not found' } )
+        unless Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_package($package_id);
+
+    my $body = $c->req->json // {};
+    my %fields;
+    for my $k (qw(description itemtype marc_format marc_encoding prompt_code prompt)) {
+        $fields{$k} = $body->{$k} if exists $body->{$k};
+    }
+    Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_package( $package_id, \%fields ) if %fields;
+    return $c->render( status => 200, openapi => Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_package($package_id) );
 }
 
 sub create_package {

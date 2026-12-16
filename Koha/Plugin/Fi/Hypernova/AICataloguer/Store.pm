@@ -162,6 +162,10 @@ sub list_packages {
         push @where, 'status = ?';
         push @vals, $filter->{status};
     }
+    if ( $filter->{job_id} ) {
+        push @where, 'aicat_prompt_batch_id IN (SELECT aicat_prompt_batch_id FROM ' . _table('aicat_prompt_batches') . ' WHERE job_id = ?)';
+        push @vals, $filter->{job_id};
+    }
 
     my $sql = 'SELECT * FROM ' . _table('aicat_prompt_packages');
     $sql .= ' WHERE ' . join(' AND ', @where) if @where;
