@@ -47,14 +47,19 @@ Beyond the original package/batch/report endpoints, the SPA uses:
 
 ## Use cases
 
-### GUI — single PromptPackage
+### GUI — one or more PromptPackages in a batch
 
-1. Vue SPA captures images (camera or file), assigns parts, sets itemtype,
-   description, MARC format/encoding, prompt.
-2. POST creates a `PromptPackage` (images downscaled and stored).
-3. The service creates a `PromptBatch` of one package and enqueues its job.
-4. The worker catalogues it (one AI batch) and stores a `Report` (reservoir refs).
-5. The SPA shows images, editable package details, MARC card / notes and offers
+1. Vue SPA batch builder adds one or more works; each work captures images
+   (camera or file), assigns parts, and sets itemtype, description, MARC
+   format/encoding and prompt.
+2. For a single work, POST `/prompt-packages` creates the package, its
+   one-package batch and enqueues the job. For multiple works, the SPA creates
+   a `PromptBatch`, bulk-appends the packages (images downscaled and stored),
+   and commits the batch.
+3. The worker catalogues packages in AI batches of `ai_batch_size`, storing a
+   `Report` (reservoir refs) per package.
+4. The SPA shows packages (with a one-shot batch filter when coming from
+   Batches -> View packages), package details, MARC card / notes and offers
    Import/Retry/Delete.
 
 ### CLI — bulk PromptPackages

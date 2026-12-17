@@ -75,18 +75,24 @@
   background: var(--aicat-soft);
 }
 
-.badge {
+.aicat-shell .badge {
   display: inline-block;
   padding: 0.15em 0.5em;
   border-radius: 3px;
   font-size: 0.85em;
   background: #eee;
+  color: #1f2328;
 }
 
-.badge.new { background: #e3f2fd; }
-.badge.processing, .badge.open, .badge.queued, .badge.running { background: #fff3e0; }
-.badge.done, .badge.finished, .badge.imported { background: #e8f5e9; color: #1b5e20; }
-.badge.failed { background: #ffebee; color: #b71c1c; }
+.aicat-shell .badge.new { background: #e3f2fd; color: #0b3d91; }
+.aicat-shell .badge.processing,
+.aicat-shell .badge.open,
+.aicat-shell .badge.queued,
+.aicat-shell .badge.running { background: #fff3e0; color: #7a4100; }
+.aicat-shell .badge.done,
+.aicat-shell .badge.finished,
+.aicat-shell .badge.imported { background: #e8f5e9; color: #1b5e20; }
+.aicat-shell .badge.failed { background: #ffebee; color: #b71c1c; }
 
 .aicat-form-grid {
   display: grid;
@@ -230,4 +236,25 @@
 .aicat-prompt-list button.active {
   background: #e3f2fd;
   font-weight: 600;
+}
+
+.aicat-work-card {
+  border: 1px solid var(--aicat-border);
+  border-radius: 6px;
+  padding: 0.9em;
+  margin-bottom: 1em;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(31, 35, 40, 0.06);
+}
+
+.aicat-work-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.8em;
+  margin-bottom: 0.6em;
+}
+
+.aicat-work-header h3 {
+  margin: 0;
 }

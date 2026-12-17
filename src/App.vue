@@ -33,6 +33,7 @@ async function loadMeta() {
 }
 
 function selectTab(tab) {
+  if (tab === 'packages') packagesBatchFilter.value = ''
   activeTab.value = tab
 }
 
@@ -47,8 +48,13 @@ function showPackagesForBatch(batchId) {
 }
 
 function onPackageCreated(result) {
-  notify(`Package #${result.aicat_prompt_package_id} created, background job #${result.job_id} enqueued.`)
-  viewPackage(result.aicat_prompt_package_id)
+  if (result.count > 1) {
+    notify(`Batch #${result.batch_id} created with ${result.count} packages, background job #${result.job_id} enqueued.`)
+    showPackagesForBatch(result.batch_id)
+  } else {
+    notify(`Package #${result.aicat_prompt_package_id} created, background job #${result.job_id} enqueued.`)
+    viewPackage(result.aicat_prompt_package_id)
+  }
 }
 
 function onPackageDeleted() {
@@ -66,7 +72,7 @@ onMounted(loadMeta)
 <template>
   <div class="aicat-shell">
     <div class="aicat-nav">
-      <button type="button" class="btn btn-default btn-sm" :class="{ active: activeTab === 'catalogue' }" @click="selectTab('catalogue')">New package</button>
+      <button type="button" class="btn btn-default btn-sm" :class="{ active: activeTab === 'catalogue' }" @click="selectTab('catalogue')">New batch</button>
       <button type="button" class="btn btn-default btn-sm" :class="{ active: activeTab === 'packages' || activeTab === 'detail' }" @click="selectTab('packages')">Packages</button>
       <button type="button" class="btn btn-default btn-sm" :class="{ active: activeTab === 'batches' }" @click="selectTab('batches')">Batches</button>
       <button type="button" class="btn btn-default btn-sm" :class="{ active: activeTab === 'prompts' }" @click="selectTab('prompts')">Prompts</button>

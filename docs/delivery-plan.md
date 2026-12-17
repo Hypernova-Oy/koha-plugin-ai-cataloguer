@@ -33,10 +33,11 @@ Each stage is independently testable and shippable.
 
 ## Stage 5 — Vue GUI (done)
 
-- Vue 3 + Vite SPA in `src/`: capture (camera with device selection + preview,
-  file upload), package create/edit/list/detail (images, report, MARC card,
-  import/retry/delete), batch list with package filter, prompt management, AI
-  configuration and itemtype resync.
+- Vue 3 + Vite SPA in `src/`: multi-work batch builder (each work has its own
+  camera/file images and metadata, saved as PromptPackages in one PromptBatch),
+  package create/edit/list/detail (images, report, MARC card,
+  import/retry/delete), batch list with one-shot package filter, readable
+  status badges, prompt management, AI configuration and itemtype resync.
 - `npm run build` emits the bundle into the plugin root; `static_routes` serves
   it via `Koha::REST::V1::Static#get`; `tool`/`configure` are thin shells that
   read the manifest and load the bundle.

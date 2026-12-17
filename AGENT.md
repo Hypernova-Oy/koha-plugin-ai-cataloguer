@@ -80,7 +80,7 @@ h2. PromptPackage CRUD and GUI
 
 * There must be a GUI for the CRUD operations of PromptPackages.
 * The GUI is a Vue 3 + Vite SPA (source in src/, built bundle in the plugin root) served as plugin static assets and talking to the plugin REST API. tool.tt/configure.tt are thin Template::Toolkit shells that load the SPA.
-* Views: New package (camera/file capture with parts, itemtype, description, MARC format/encoding, prompt), Packages (filters by batch/job/status, edit/retry/delete), Batches, Prompts (prompt templates), Configure AI (config + itemtype resync).
+* Views: New batch (add one or more works, each with its own camera/file images, parts, itemtype, description, MARC format/encoding, prompt; submitted as one PromptBatch of PromptPackages), Packages (filters by batch/job/status, edit/retry/delete), Batches (View packages applies a one-shot batch filter), Prompts (prompt templates), Configure AI (config + itemtype resync).
 
 h2. Use cases
 

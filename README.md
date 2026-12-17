@@ -8,9 +8,11 @@ plan.
 
 ## Features
 
-- Vue 3 + Vite GUI served as plugin static assets: capture images from the
-  browser camera (with camera selection and preview) or upload from disk,
-  categorised by part (`AICat-PoW-parts` authorised value).
+- Vue 3 + Vite GUI served as plugin static assets: batch builder for one or
+  more works, each with its own metadata and images (camera capture with camera
+  selection and preview, or upload from disk), categorised by part
+  (`AICat-PoW-parts` authorised value). Works are saved as PromptPackages in
+  one PromptBatch and processed in configured AI batches.
 - Build a PromptPackage (images + itemtype + description + MARC format/encoding +
   prompt) and send it to an OpenAI-compatible AI endpoint.
 - Parse the AI response (AI notes + MARCXML), stage the record into Koha's
