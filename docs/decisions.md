@@ -153,6 +153,24 @@ batch/job view, prompts, and AI configuration.
   bundled calls, cost/tokens are split evenly across the packages in that call
   (exact when one package per call).
 
+## D17. Koha local cover images
+
+- On import a plugin Cover-part image (matching `AICat-PoW-parts` Cover value or
+  label) is attached to the new biblionumber as a biblio-level Koha local cover
+  image via `Koha::CoverImage`. Optional config
+  `ai_cover_image_fallback_first` uses the first uploaded image if no Cover
+  image exists.
+- Existing covers policy config `ai_cover_image_policy`: `ignore` (default),
+  `replace` (delete existing biblio-level cover images then attach), or `add`
+  (attach a parallel cover image).
+- Cover attachment requires Koha permission `tools › upload_local_cover_images`;
+  failures/skips are reported but never fail the MARC import. A manual
+  `POST /reports/{id}/cover-image` endpoint/action is available for imported
+  reports.
+- Configuration shows warnings when `LocalCoverImages`, `OPACLocalCoverImages`
+  (or `AllowMultipleCovers` with policy `add`) are disabled; it does not change
+  system preferences automatically.
+
 ## Risks
 
 - LLM output parsing (D11) is experimental; covered by fixture-based unit tests

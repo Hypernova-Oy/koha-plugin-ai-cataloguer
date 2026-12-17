@@ -1,9 +1,10 @@
 <script setup>
-import { inject, onMounted, reactive, ref } from 'vue'
+import { computed, inject, onMounted, reactive, ref } from 'vue'
 import { api } from '../api'
 
 const notify = inject('notify')
 const reloadMeta = inject('reloadMeta')
+const meta = inject('meta')
 
 const form = reactive({
   ai_base_url: '',
@@ -16,7 +17,10 @@ const form = reactive({
   ai_price_cache_hit: '',
   ai_price_cache_miss: '',
   ai_price_output: '',
+  ai_cover_image_policy: 'ignore',
+  ai_cover_image_fallback_first: '0',
 })
+const coverImageWarnings = computed(() => meta.value?.cover_image_warnings || [])
 const loading = ref(true)
 const saving = ref(false)
 
@@ -45,8 +49,11 @@ async function save() {
       ai_price_cache_hit: form.ai_price_cache_hit,
       ai_price_cache_miss: form.ai_price_cache_miss,
       ai_price_output: form.ai_price_output,
+      ai_cover_image_policy: form.ai_cover_image_policy,
+      ai_cover_image_fallback_first: String(form.ai_cover_image_fallback_first),
     }
     Object.assign(form, await api('/config', { method: 'PUT', body }))
+    await reloadMeta()
     notify('Configuration saved.')
   } catch (e) {
     notify(`Save failed: ${e.message}`, false)
@@ -65,12 +72,18 @@ async function resyncItemtypes() {
   }
 }
 
-onMounted(load)
+onMounted(() => { load(); reloadMeta() })
 </script>
 
 <template>
   <section>
     <h2>AI configuration</h2>
+    <div v-if="coverImageWarnings.length" class="alert alert-warning" role="alert">
+      <strong>Koha cover image settings</strong>
+      <ul>
+        <li v-for="(warning, idx) in coverImageWarnings" :key="idx">{{ warning }}</li>
+      </ul>
+    </div>
     <p v-if="loading">Loading…</p>
     <template v-else>
       <div class="aicat-form-grid">
@@ -100,6 +113,23 @@ onMounted(load)
         <input id="c-price-miss" v-model="form.ai_price_cache_miss" type="text" inputmode="decimal" placeholder="built-in model pricing" />
         <label for="c-price-out">Price / 1M output tokens</label>
         <input id="c-price-out" v-model="form.ai_price_output" type="text" inputmode="decimal" placeholder="built-in model pricing" />
+        <label for="c-cover-policy">Existing Koha cover image policy</label>
+        <div>
+          <select id="c-cover-policy" v-model="form.ai_cover_image_policy">
+            <option value="ignore">Ignore incoming cover (keep existing cover)</option>
+            <option value="replace">Replace existing cover with incoming cover</option>
+            <option value="add">Add incoming cover as a parallel cover image</option>
+          </select>
+          <div class="aicat-hint">Applied when importing a record that already has a biblio-level Koha cover image.</div>
+        </div>
+        <label for="c-cover-fallback">Use first image if no Cover image</label>
+        <div>
+          <select id="c-cover-fallback" v-model="form.ai_cover_image_fallback_first">
+            <option value="0">No — only use images with part Cover</option>
+            <option value="1">Yes — fall back to first uploaded image</option>
+          </select>
+          <div class="aicat-hint">Cover attachment requires Koha permission <code>tools › upload_local_cover_images</code>.</div>
+        </div>
       </div>
       <p class="aicat-hint">Prices are per 1,000,000 tokens. If left empty, built-in published pricing for known DeepSeek models is used (including peak/off-peak rates).</p>
       <div class="aicat-actions">

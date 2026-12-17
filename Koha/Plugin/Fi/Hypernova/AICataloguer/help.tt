@@ -77,6 +77,11 @@
       (default 640×480)</li>
     <li>Optional <strong>AI cost currency</strong> and per-1M-token price overrides,
       used when the provider does not report a cost and no built-in price matches</li>
+    <li><strong>Existing Koha cover image policy</strong> — ignore, replace or add a
+      parallel cover when importing a record that already has a cover image;
+      optional fallback to the first uploaded image when no Cover-part image is
+      available. Attaching covers requires the
+      <code>tools › upload_local_cover_images</code> permission.</li>
   </ul>
   <p>
     Click <strong>Save configuration</strong>. If you added or renamed Koha item

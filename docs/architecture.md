@@ -34,9 +34,12 @@
 - `Usage.pm` — records each AI call's tokens/cost/currency, computes costs from
   built-in/configured token prices when the provider does not expose cost, and
   allocates call cost/tokens to the packages in the call.
+- `CoverImage.pm` — selects a package Cover image (or first image fallback),
+  checks `tools.upload_local_cover_images`, applies the existing-cover policy
+  (`ignore`/`replace`/`add`) and stores a biblio-level `Koha::CoverImage`.
 - `Cataloguer.pm` — resolves prompt placeholders, calls `AIClient`, records
   usage, splits the batch response, stages MARCXML into the reservoir, stores
-  reports.
+  reports, and attaches covers on import.
 - `Task.pm` — `Koha::BackgroundJob` subclass (`plugin_aicataloguer_ai_catalogue`).
 - `ImageResizer.pm` — GD-based downscale to the configured max dimensions;
   validates declared MIME against image magic bytes.

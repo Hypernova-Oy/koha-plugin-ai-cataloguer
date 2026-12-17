@@ -53,6 +53,9 @@ packages to be processed.
 - AI usage cost analytics: per-AI-call (batch) cost/token breakdown and totals
   per complete batch and per package (allocated share), with provider-reported
   cost or computed pricing in the API/Koha currency.
+- Koha local cover image integration: a package's Cover image can be attached
+  to the imported biblio as a Koha local cover (automatic on import and via a
+  package action). Requires Koha permission `tools › upload_local_cover_images`.
 - Bulk feeding via a background job and a CLI script.
 
 ## Configuration
@@ -67,6 +70,11 @@ Open the plugin's **Configure AI** page (or use the CLI) to set:
 - Optional AI cost currency (3-letter code) and per-1M-token price overrides
   (cache hit, cache miss, output); built-in published DeepSeek pricing is used
   when prices are not overridden.
+- Existing Koha cover image policy: `ignore` (default), `replace` or `add`
+  (parallel cover). Optional fallback to the first uploaded image when no
+  image has part Cover. Configuration warns when `LocalCoverImages`,
+  `OPACLocalCoverImages` (or `AllowMultipleCovers` when policy is `add`) are
+  disabled.
 
 The **Resync item types** button on the same page refreshes the
 `AICat-itemtypes` authorised value from Koha's item types. Image parts come from

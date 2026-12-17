@@ -43,6 +43,8 @@ GetOptions(
     'ai-price-cache-hit=s',
     'ai-price-cache-miss=s',
     'ai-price-output=s',
+    'ai-cover-image-policy=s',
+    'ai-cover-image-fallback-first=s',
     'marc-format=s',
     'marc-encoding=s',
     'prompt-code=s',
@@ -238,6 +240,8 @@ sub cmd_config {
         'ai-price-cache-hit'  => 'ai_price_cache_hit',
         'ai-price-cache-miss' => 'ai_price_cache_miss',
         'ai-price-output'     => 'ai_price_output',
+        'ai-cover-image-policy' => 'ai_cover_image_policy',
+        'ai-cover-image-fallback-first' => 'ai_cover_image_fallback_first',
     );
 
     if ( $sub eq 'get' ) {

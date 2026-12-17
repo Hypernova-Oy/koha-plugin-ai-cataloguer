@@ -15,6 +15,7 @@ use Koha::Plugin::Fi::Hypernova::AICataloguer::Config;
 use Koha::Plugin::Fi::Hypernova::AICataloguer::Store;
 use Koha::Plugin::Fi::Hypernova::AICataloguer::AIClient;
 use Koha::Plugin::Fi::Hypernova::AICataloguer::Usage;
+use Koha::Plugin::Fi::Hypernova::AICataloguer::CoverImage;
 use Koha::Logger;
 
 =head2 catalogue_package
@@ -367,7 +368,21 @@ sub import_report {
     Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_report( $report_id, { status => 'imported', biblionumber => $biblionumber } );
     Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_package( $report->{aicat_prompt_package_id}, { status => 'imported' } );
 
-    return { added => $added, biblionumber => $biblionumber };
+    my $cover_image = eval {
+        Koha::Plugin::Fi::Hypernova::AICataloguer::CoverImage->attach_from_package(
+            {
+                package_id   => $report->{aicat_prompt_package_id},
+                biblionumber => $biblionumber,
+            }
+        );
+    };
+    if ($@) {
+        my $err = $@ || 'unknown error';
+        chomp $err;
+        $cover_image = { attached => 0, status => 'error', message => $err };
+    }
+
+    return { added => $added, biblionumber => $biblionumber, cover_image => $cover_image };
 }
 
 1;

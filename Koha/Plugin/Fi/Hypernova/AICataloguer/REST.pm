@@ -16,6 +16,7 @@ use Koha::Plugin::Fi::Hypernova::AICataloguer::ImageResizer;
 use Koha::Plugin::Fi::Hypernova::AICataloguer::Cataloguer;
 use Koha::Plugin::Fi::Hypernova::AICataloguer::Task;
 use Koha::Plugin::Fi::Hypernova::AICataloguer::Install;
+use Koha::Plugin::Fi::Hypernova::AICataloguer::CoverImage;
 
 # --- Prompt batches --------------------------------------------------------
 
@@ -117,7 +118,8 @@ sub set_config {
 
     my $body = $c->req->json // {};
     my @keys = qw(ai_base_url ai_api_key ai_model ai_batch_size ai_image_max_width ai_image_max_height
-        ai_cost_currency ai_price_cache_hit ai_price_cache_miss ai_price_output);
+        ai_cost_currency ai_price_cache_hit ai_price_cache_miss ai_price_output
+        ai_cover_image_policy ai_cover_image_fallback_first);
     my @int_keys = qw(ai_batch_size ai_image_max_width ai_image_max_height);
     my @price_keys = qw(ai_price_cache_hit ai_price_cache_miss ai_price_output);
 
@@ -141,6 +143,26 @@ sub set_config {
                 $v = uc($v);
             }
         }
+        elsif ( $k eq 'ai_cover_image_policy' ) {
+            $v = lc( $v // 'ignore' );
+            $v = 'ignore' if $v eq '';
+            return $c->render( status => 400, json => { error => 'ai_cover_image_policy must be ignore, replace or add' } )
+                unless $v =~ /^(?:ignore|replace|add)$/;
+        }
+        elsif ( $k eq 'ai_cover_image_fallback_first' ) {
+            if ( ref($v) ) {
+                $v = $v ? '1' : '0';
+            }
+            elsif ( !defined $v || $v eq '' || $v =~ /^(?:0|false|no|off)$/i ) {
+                $v = '0';
+            }
+            elsif ( $v =~ /^(?:1|true|yes|on)$/i ) {
+                $v = '1';
+            }
+            else {
+                return $c->render( status => 400, json => { error => 'ai_cover_image_fallback_first must be 0 or 1' } );
+            }
+        }
         $v = '' unless defined $v;
         $values{$k} = $v;
     }
@@ -162,6 +184,7 @@ sub get_meta {
         { Slice => {} }
     );
     my $prompts = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_prompts();
+    my ( $cover_prefs, $cover_warnings ) = _cover_image_meta();
 
     return $c->render(
         status  => 200,
@@ -172,8 +195,28 @@ sub get_meta {
             marc_flavour        => C4::Context->preference('marcflavour'),
             marc_encoding       => 'MARCXML',
             default_prompt_code => 'DEFAULT',
+            cover_image_preferences => $cover_prefs,
+            cover_image_warnings    => $cover_warnings,
         }
     );
+}
+
+sub _cover_image_meta {
+    my %prefs = (
+        LocalCoverImages      => C4::Context->preference('LocalCoverImages')      ? 1 : 0,
+        OPACLocalCoverImages  => C4::Context->preference('OPACLocalCoverImages')  ? 1 : 0,
+        AllowMultipleCovers   => C4::Context->preference('AllowMultipleCovers')   ? 1 : 0,
+    );
+    my @warnings;
+    push @warnings, 'LocalCoverImages is disabled: Koha cover images will be stored but not displayed in the staff interface.'
+        unless $prefs{LocalCoverImages};
+    push @warnings, 'OPACLocalCoverImages is disabled: Koha cover images will not be displayed in the OPAC.'
+        unless $prefs{OPACLocalCoverImages};
+    my $config = Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get;
+    if ( ( $config->{ai_cover_image_policy} // '' ) eq 'add' && !$prefs{AllowMultipleCovers} ) {
+        push @warnings, 'AllowMultipleCovers is disabled: the configured policy is to add parallel cover images, but Koha is configured to allow only one cover image.';
+    }
+    return ( \%prefs, \@warnings );
 }
 
 sub resync_itemtypes {
@@ -386,6 +429,37 @@ sub import_report {
         chomp $err;
         return $c->render( status => 400, json => { error => $err } );
     }
+    return $c->render( status => 200, openapi => $result );
+}
+
+sub attach_cover_image {
+    my $c = shift->openapi->valid_input or return;
+    my $report_id = $c->validation->param('report_id');
+    my $report = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_report($report_id);
+    return $c->render( status => 404, openapi => { error => 'Report not found' } ) unless $report;
+    return $c->render( status => 409, json => { error => 'Report has not been imported yet' } )
+        unless $report->{biblionumber};
+
+    my $body = $c->req->json // {};
+    my $result = eval {
+        Koha::Plugin::Fi::Hypernova::AICataloguer::CoverImage->attach_from_package(
+            {
+                package_id   => $report->{aicat_prompt_package_id},
+                biblionumber => $report->{biblionumber},
+                image_id     => $body->{image_id},
+                replace      => $body->{replace} ? 1 : 0,
+            }
+        );
+    };
+    if ($@) {
+        my $err = $@ || 'unknown error';
+        chomp $err;
+        return $c->render( status => 500, json => { error => $err } );
+    }
+    return $c->render( status => 403, json => { error => $result->{message} // 'Permission denied', cover_image => $result } )
+        if ( $result->{status} // '' ) eq 'skipped_permission';
+    return $c->render( status => 400, json => { error => $result->{message} // 'Could not attach cover image', cover_image => $result } )
+        if ( $result->{status} // '' ) eq 'error' || ( $result->{status} // '' ) eq 'no_image';
     return $c->render( status => 200, openapi => $result );
 }
 

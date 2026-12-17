@@ -1040,5 +1040,76 @@
         }
       }
     }
+  },
+  "/reports/{report_id}/cover-image": {
+    "post": {
+      "x-mojo-to": "Fi::Hypernova::AICataloguer::REST#attach_cover_image",
+      "operationId": "attachReportCoverImage",
+      "x-koha-authorization": {
+        "permissions": {
+          "editcatalogue": "aicat_useai"
+        }
+      },
+      "consumes": [
+        "application/json"
+      ],
+      "produces": [
+        "application/json"
+      ],
+      "parameters": [
+        {
+          "name": "report_id",
+          "in": "path",
+          "required": true,
+          "type": "integer"
+        },
+        {
+          "name": "body",
+          "in": "body",
+          "required": false,
+          "schema": {
+            "type": "object"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Cover image result",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "400": {
+          "description": "No cover image or attachment failed",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "403": {
+          "description": "Missing upload_local_cover_images permission",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "404": {
+          "description": "Report not found",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "409": {
+          "description": "Report not imported",
+          "schema": {
+            "type": "object"
+          }
+        },
+        "500": {
+          "description": "Internal error",
+          "schema": {
+            "type": "object"
+          }
+        }
+      }
+    }
   }
 }

@@ -14,6 +14,7 @@ const saving = ref(false)
 const busy = ref(false)
 const imageModal = ref(null)
 const marcCardModal = ref({ open: false, title: '', loading: false, html: '', error: '' })
+const coverImageBusy = ref(false)
 const edit = reactive({
   description: '',
   itemtype: '',
@@ -115,17 +116,42 @@ async function save() {
   }
 }
 
+function coverImageMessage(result) {
+  if (!result) return ''
+  if (result.attached) return ` Koha cover image attached (#${result.imagenumber}).`
+  if (result.status === 'skipped_existing') return ` Koha cover image not changed: ${result.message}.`
+  if (result.status === 'no_image') return ' No Koha cover image attached: no Cover image found.'
+  if (result.status === 'skipped_permission') return ' No Koha cover image attached: missing tools/upload_local_cover_images permission.'
+  return ` Koha cover image not attached: ${result.message || result.status || 'unknown error'}.`
+}
+
 async function importReport(reportId) {
   if (busy.value) return
   busy.value = true
   try {
     const result = await api(`/reports/${reportId}/import`, { method: 'POST' })
-    notify(`Imported, biblionumber ${result.biblionumber}.`)
+    notify(`Imported, biblionumber ${result.biblionumber}.${coverImageMessage(result.cover_image)}`)
     await load()
   } catch (e) {
     notify(`Import failed: ${e.message}`, false)
   } finally {
     busy.value = false
+  }
+}
+
+async function attachKohaCoverImage() {
+  const report = pkg.value?.report
+  if (!report || !report.biblionumber) return
+  if (coverImageBusy.value) return
+  coverImageBusy.value = true
+  try {
+    const result = await api(`/reports/${report.aicat_report_id}/cover-image`, { method: 'POST', body: {} })
+    notify(`Koha cover image: ${coverImageMessage(result).trim()}`)
+    await load()
+  } catch (e) {
+    notify(`Koha cover image failed: ${e.message}`, false)
+  } finally {
+    coverImageBusy.value = false
   }
 }
 
@@ -307,6 +333,11 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
           <div v-if="!pkg.report.biblionumber" class="aicat-actions">
             <button type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="importReport(pkg.report.aicat_report_id)">
               Import into catalogue
+            </button>
+          </div>
+          <div v-if="pkg.report.biblionumber && pkg.images && pkg.images.length" class="aicat-actions">
+            <button type="button" class="btn btn-default btn-sm" :disabled="coverImageBusy" @click="attachKohaCoverImage">
+              Use as Koha cover image
             </button>
           </div>
         </template>

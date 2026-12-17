@@ -34,7 +34,14 @@ Static assets: `/api/v1/contrib/aicataloguer/static/...`.
 
 - `GET    /reports/{id}` — get (ai_notes, warnings, marcxml, status, reservoir refs).
 - `POST   /reports/{id}/import` — import the staged record into the catalogue
-  (`BatchCommitRecords`); stores `biblionumber`.
+  (`BatchCommitRecords`); stores `biblionumber`. Also attempts to attach the
+  package's Cover image as a Koha local cover image and returns `cover_image`
+  status (`attached`, `skipped_existing`, `skipped_permission`, `no_image`,
+  `error`).
+- `POST   /reports/{id}/cover-image` — manually attach the Cover image (or
+  first image when fallback is enabled) to the imported biblio. Optional body:
+  `{ "image_id": N, "replace": true }`. Requires permission
+  `tools.upload_local_cover_images` in addition to `editcatalogue.aicat_useai`.
 
 ### Images
 
@@ -46,10 +53,13 @@ Static assets: `/api/v1/contrib/aicataloguer/static/...`.
 - `PUT    /config` — update one or more of `ai_base_url`, `ai_api_key`,
   `ai_model`, `ai_batch_size`, `ai_image_max_width`, `ai_image_max_height`,
   `ai_cost_currency`, `ai_price_cache_hit`, `ai_price_cache_miss`,
-  `ai_price_output`; numeric limits must be positive integers, prices are per
-  1M tokens, and currency is an optional 3-letter code.
+  `ai_price_output`, `ai_cover_image_policy` (`ignore`/`replace`/`add`),
+  `ai_cover_image_fallback_first` (`0`/`1`); numeric limits must be positive
+  integers, prices are per 1M tokens, and currency is an optional 3-letter code.
 - `GET    /meta` — itemtypes and parts authorised values, prompts, default MARC
-  flavour/serialization, default prompt code.
+  flavour/serialization, default prompt code, `cover_image_preferences`
+  (`LocalCoverImages`, `OPACLocalCoverImages`, `AllowMultipleCovers`) and
+  `cover_image_warnings` shown on the configuration page.
 - `POST   /itemtypes/resync` — re-sync `AICat-itemtypes` from Koha's itemtypes.
 - `GET    /prompts` — list prompt templates.
 - `POST   /prompts` — create/update a prompt (`prompt_code`, `title`, `prompt`).

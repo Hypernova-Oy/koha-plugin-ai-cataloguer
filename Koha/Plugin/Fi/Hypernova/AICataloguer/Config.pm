@@ -19,6 +19,8 @@ our %DEFAULTS = (
     ai_price_cache_hit  => '',
     ai_price_cache_miss => '',
     ai_price_output     => '',
+    ai_cover_image_policy => 'ignore',
+    ai_cover_image_fallback_first => '0',
 );
 
 =head2 get
