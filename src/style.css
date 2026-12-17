@@ -279,3 +279,67 @@
 .aicat-work-header h3 {
   margin: 0;
 }
+
+.aicat-image-clickable {
+  cursor: zoom-in;
+  transition: box-shadow 0.12s ease, border-color 0.12s ease;
+}
+
+.aicat-image-clickable:hover,
+.aicat-image-clickable:focus {
+  border-color: var(--aicat-primary);
+  box-shadow: 0 0 0 2px rgba(31, 111, 235, 0.18);
+  outline: none;
+}
+
+.aicat-modal-overlay {
+  background-color: rgba(0, 0, 0, 0.55);
+  overflow-y: auto;
+}
+
+.aicat-modal-overlay .modal-dialog {
+  margin: 2rem auto;
+}
+
+.aicat-image-modal-content {
+  text-align: center;
+}
+
+.aicat-image-fullsize {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  max-height: 78vh;
+  width: auto;
+  height: auto;
+  border: 1px solid #ccc;
+  background: #fff;
+}
+
+.aicat-marc-card-content .cardimage {
+  font-family: Georgia, "Times New Roman", serif;
+  line-height: 1.5;
+  padding: 1em 1.2em;
+  border: 1px solid var(--aicat-border);
+  border-radius: 4px;
+  background: #fff;
+  color: #1f2328;
+}
+
+.aicat-marc-card-content .cardimage p {
+  margin: 0.3em 0;
+}
+
+.aicat-marc-card-content .cardimage .mainheading {
+  font-weight: 700;
+  font-size: 1.1em;
+}
+
+.aicat-marc-card-content .cardimage .titlemain {
+  font-size: 1.1em;
+}
+
+.aicat-marc-card-content .cardimage .extent,
+.aicat-marc-card-content .cardimage .note {
+  margin-top: 0.4em;
+}

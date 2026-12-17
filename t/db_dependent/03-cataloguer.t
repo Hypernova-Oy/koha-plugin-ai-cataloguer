@@ -6,6 +6,7 @@ BEGIN { $ENV{KOHA_PLUGIN_DEV_MODE} = 1; }
 
 use Modern::Perl;
 use utf8;
+use Encode;
 
 use Test::More;
 use C4::Context;
@@ -68,6 +69,25 @@ subtest 'stage_marcxml stores record in reservoir' => sub {
         'SELECT COUNT(*) FROM import_records WHERE import_record_id = ?', undef, $record_id
     );
     is( $count, 1, 'reservoir row present' );
+};
+
+subtest 'stage_marcxml preserves Cyrillic from leaderless MARCXML' => sub {
+    my $xml = '<record xmlns="http://www.loc.gov/MARC21/slim">'
+        . '<datafield tag="100" ind1="1" ind2=" "><subfield code="a">Антоний,</subfield><subfield code="c">игумен</subfield></datafield>'
+        . '<datafield tag="245" ind1="1" ind2="0"><subfield code="a">Вечныя загробныя тайны :</subfield></datafield>'
+        . '</record>';
+    my ( $batch_id, $record_id ) = $Cataloguer->stage_marcxml($xml);
+    ok( $batch_id,  'import batch created' );
+    ok( $record_id, 'import record created' );
+    my ($marcxml) = $dbh->selectrow_array(
+        'SELECT marcxml FROM import_records WHERE import_record_id = ?', undef, $record_id
+    );
+    like( $marcxml, qr/Антоний/, 'staged MARCXML keeps Cyrillic 100$a' );
+    like( $marcxml, qr/Вечныя загробныя тайны/, 'staged MARCXML keeps Cyrillic 245$a' );
+    my ($marc) = $dbh->selectrow_array(
+        'SELECT marc FROM import_records WHERE import_record_id = ?', undef, $record_id
+    );
+    ok( index( $marc, Encode::encode('UTF-8', 'Антоний') ) >= 0, 'staged USMARC blob keeps UTF-8 bytes' );
 };
 
 $dbh->rollback;

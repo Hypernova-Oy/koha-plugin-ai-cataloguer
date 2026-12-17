@@ -8,6 +8,7 @@ use MARC::Record;
 use MARC::File::XML;
 
 use C4::Context;
+use C4::Charset qw(SetUTF8Flag);
 use C4::ImportBatch qw(AddImportBatch AddBiblioToBatch BatchCommitRecords);
 
 use Koha::Plugin::Fi::Hypernova::AICataloguer::Config;
@@ -301,12 +302,33 @@ Stage MARCXML into Koha's reservoir. Returns (batch_id, import_record_id).
 
 =cut
 
-sub stage_marcxml {
+sub parse_marcxml {
     my ( $class, $marcxml ) = @_;
 
     my $marcflavour = C4::Context->preference('marcflavour');
     my $format      = $marcflavour eq 'UNIMARC' ? 'UNIMARC' : 'USMARC';
     my $record      = MARC::Record->new_from_xml( $marcxml, 'UTF-8', $format );
+    die "Could not parse MARCXML\n" unless $record;
+
+    # MARCXML from the AI may omit the leader. A blank leader means MARC-8
+    # encoding, causing MARC::Record to drop non-Latin characters when it
+    # serialises USMARC/XML for the reservoir. Ensure a valid leader with the
+    # UTF-8 encoding flag and UTF-8/NFC-normalised field values.
+    my $leader = $record->leader // '';
+    if ( length($leader) != 24 || $leader !~ /\S/ ) {
+        $leader = '00000nam a2200000 a 4500';
+        $record->leader($leader);
+    }
+    $record->encoding('UTF-8');
+    SetUTF8Flag($record);
+
+    return $record;
+}
+
+sub stage_marcxml {
+    my ( $class, $marcxml ) = @_;
+
+    my $record = $class->parse_marcxml($marcxml);
 
     my $batch_id = AddImportBatch(
         {

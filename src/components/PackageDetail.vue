@@ -1,6 +1,7 @@
 <script setup>
 import { computed, inject, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { api, formatCost, formatTokens, imageUrl, partLabel } from '../api'
+import Modal from './Modal.vue'
 
 const props = defineProps({ packageId: { type: Number, required: true } })
 const emit = defineEmits(['back', 'deleted'])
@@ -11,6 +12,8 @@ const pkg = ref(null)
 const loading = ref(true)
 const saving = ref(false)
 const busy = ref(false)
+const imageModal = ref(null)
+const marcCardModal = ref({ open: false, title: '', loading: false, html: '', error: '' })
 const edit = reactive({
   description: '',
   itemtype: '',
@@ -29,6 +32,52 @@ function syncEdit(p) {
   edit.marc_format = p.marc_format || ''
   edit.marc_encoding = p.marc_encoding || ''
   edit.prompt_code = p.prompt_code || ''
+}
+
+
+function openImage(image) {
+  imageModal.value = {
+    url: imageUrl(props.packageId, image.aicat_image_id),
+    title: `${partLabel(meta.value, image.part)} — ${image.filename || `image #${image.aicat_image_id}`}`,
+    alt: partLabel(meta.value, image.part),
+  }
+}
+
+function marcCardUrl(report) {
+  const params = new URLSearchParams({ viewas: 'card' })
+  if (report.biblionumber) params.set('id', report.biblionumber)
+  else if (report.import_record_id) params.set('importid', report.import_record_id)
+  return `/cgi-bin/koha/catalogue/showmarc.pl?${params.toString()}`
+}
+
+async function openMarcCard() {
+  const report = pkg.value?.report
+  if (!report) return
+  const url = marcCardUrl(report)
+  marcCardModal.value = {
+    open: true,
+    title: `MARC card — report #${report.aicat_report_id}`,
+    loading: true,
+    html: '',
+    error: '',
+  }
+  try {
+    const res = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' } })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const html = await res.text()
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const card = doc.querySelector('.cardimage')
+    if (!card) throw new Error('MARC card not found for this record')
+    marcCardModal.value.html = card.outerHTML
+  } catch (e) {
+    marcCardModal.value.error = `Could not load MARC card: ${e.message}`
+  } finally {
+    marcCardModal.value.loading = false
+  }
+}
+
+function closeMarcCard() {
+  marcCardModal.value = { ...marcCardModal.value, open: false }
 }
 
 async function load(showSpinner = false) {
@@ -210,8 +259,19 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 
       <div v-if="pkg.images && pkg.images.length" class="aicat-detail-section">
         <h3>Images</h3>
+        <p class="aicat-hint">Click an image to view it full size.</p>
         <div class="aicat-images-grid">
-          <figure v-for="im in pkg.images" :key="im.aicat_image_id" class="aicat-image-card">
+          <figure
+            v-for="im in pkg.images"
+            :key="im.aicat_image_id"
+            class="aicat-image-card aicat-image-clickable"
+            role="button"
+            tabindex="0"
+            :title="`View ${partLabel(meta, im.part)} full size`"
+            @click="openImage(im)"
+            @keydown.enter="openImage(im)"
+            @keydown.space.prevent="openImage(im)"
+          >
             <img :src="imageUrl(packageId, im.aicat_image_id)" :alt="partLabel(meta, im.part)" />
             <figcaption>{{ partLabel(meta, im.part) }}</figcaption>
           </figure>
@@ -229,10 +289,8 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
               <a :href="`/cgi-bin/koha/catalogue/detail.pl?biblionumber=${pkg.report.biblionumber}`" target="_blank" rel="noopener">{{ pkg.report.biblionumber }}</a>
             </span>
           </p>
-          <p v-if="pkg.report.import_record_id">
-            <a :href="`/cgi-bin/koha/catalogue/showmarc.pl?importid=${pkg.report.import_record_id}&amp;viewas=card`" target="_blank" rel="noopener">
-              View MARC card
-            </a>
+          <p v-if="pkg.report.import_record_id || pkg.report.biblionumber">
+            <button type="button" class="btn btn-default btn-sm" @click="openMarcCard">View MARC card</button>
           </p>
           <template v-if="pkg.report.ai_notes">
             <h4>AI notes</h4>
@@ -260,5 +318,32 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
         <button type="button" class="btn btn-danger btn-sm" :disabled="busy" @click="remove">Delete</button>
       </div>
     </template>
+
+    <Modal
+      :open="Boolean(imageModal)"
+      :title="imageModal ? imageModal.title : 'Image'"
+      dialog-class="modal-xl"
+      @close="imageModal = null"
+    >
+      <div v-if="imageModal" class="aicat-image-modal-content">
+        <img :src="imageModal.url" :alt="imageModal.alt" class="aicat-image-fullsize" />
+        <p class="aicat-hint">
+          <a :href="imageModal.url" target="_blank" rel="noopener">Open image in new tab</a>
+        </p>
+      </div>
+    </Modal>
+
+    <Modal
+      :open="marcCardModal.open"
+      :title="marcCardModal.title"
+      dialog-class="modal-xl"
+      @close="closeMarcCard"
+    >
+      <div class="aicat-marc-card-content">
+        <p v-if="marcCardModal.loading">Loading MARC card&hellip;</p>
+        <p v-else-if="marcCardModal.error" class="aicat-flash err">{{ marcCardModal.error }}</p>
+        <div v-else v-html="marcCardModal.html"></div>
+      </div>
+    </Modal>
   </section>
 </template>
