@@ -63,10 +63,20 @@ sub add_packages {
         unless ref($packages) eq 'ARRAY';
     my $config = Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get;
 
-    my @ids;
-    for my $pkg (@$packages) {
-        push @ids, _create_package( $batch_id, $pkg, $config );
+    my @prepared;
+    my $prepared_ok = eval {
+        for my $pkg (@$packages) {
+            push @prepared, _prepare_package( $pkg, $config );
+        }
+        1;
+    };
+    if ( !$prepared_ok ) {
+        my $err = $@ || 'Invalid package payload';
+        chomp $err;
+        return $c->render( status => 400, json => { error => $err } );
     }
+
+    my @ids = map { _insert_package( $batch_id, $_ ) } @prepared;
 
     return $c->render( status => 201, openapi => { created => \@ids } );
 }
@@ -78,7 +88,12 @@ sub commit_batch {
     my $batch = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_batch($batch_id);
     return $c->render( status => 404, openapi => { error => 'Batch not found' } ) unless $batch;
 
-    my $job_id = _commit_batch($batch_id);
+    my $job_id = eval { _commit_batch($batch_id) };
+    if ($@) {
+        my $err = $@;
+        chomp $err;
+        return $c->render( status => 409, json => { error => $err } );
+    }
     return $c->render( status => 200, openapi => { job_id => $job_id } );
 }
 
@@ -231,15 +246,30 @@ sub create_package {
         }
     );
 
-    my $package_id = _create_package( $batch_id, $body, $config );
-    my $job_id     = _commit_batch($batch_id);
+    my ( $package_id, $job_id );
+    my $created = eval {
+        my $prepared = _prepare_package( $body, $config );
+        $package_id  = _insert_package( $batch_id, $prepared );
+        $job_id      = _commit_batch($batch_id);
+        1;
+    };
+    if ( !$created ) {
+        my $err = $@ || 'Failed to create package';
+        chomp $err;
+        Koha::Plugin::Fi::Hypernova::AICataloguer::Store::delete_package($package_id) if $package_id;
+        Koha::Plugin::Fi::Hypernova::AICataloguer::Store::delete_batch($batch_id);
+        return $c->render( status => 400, json => { error => $err } );
+    }
 
     return $c->render( status => 201, openapi => { aicat_prompt_package_id => $package_id, aicat_prompt_batch_id => $batch_id, job_id => $job_id } );
 }
 
 sub delete_package {
     my $c = shift->openapi->valid_input or return;
-    Koha::Plugin::Fi::Hypernova::AICataloguer::Store::delete_package( $c->validation->param('package_id') );
+    my $package_id = $c->validation->param('package_id');
+    return $c->render( status => 404, openapi => { error => 'Package not found' } )
+        unless Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_package($package_id);
+    Koha::Plugin::Fi::Hypernova::AICataloguer::Store::delete_package($package_id);
     return $c->render( status => 204, openapi => '' );
 }
 
@@ -258,19 +288,27 @@ sub retry_package {
 
     Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_package( $pkg->{aicat_prompt_package_id}, { status => 'new', error => undef } );
 
-    if ( $pkg->{aicat_prompt_batch_id} ) {
-        $job_id = _commit_batch( $pkg->{aicat_prompt_batch_id} );
-    }
-    else {
-        my $batch_id = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_batch(
-            {
-                status        => 'open',
-                ai_batch_size => Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get->{ai_batch_size},
-                created_by    => _borrowernumber(),
-            }
-        );
-        Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_package( $pkg->{aicat_prompt_package_id}, { aicat_prompt_batch_id => $batch_id } );
-        $job_id = _commit_batch($batch_id);
+    my $committed = eval {
+        if ( $pkg->{aicat_prompt_batch_id} ) {
+            $job_id = _commit_batch( $pkg->{aicat_prompt_batch_id} );
+        }
+        else {
+            my $batch_id = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_batch(
+                {
+                    status        => 'open',
+                    ai_batch_size => Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get->{ai_batch_size},
+                    created_by    => _borrowernumber(),
+                }
+            );
+            Koha::Plugin::Fi::Hypernova::AICataloguer::Store::update_package( $pkg->{aicat_prompt_package_id}, { aicat_prompt_batch_id => $batch_id } );
+            $job_id = _commit_batch($batch_id);
+        }
+        1;
+    };
+    if ( !$committed ) {
+        my $err = $@ || 'Could not enqueue retry';
+        chomp $err;
+        return $c->render( status => 409, json => { error => $err } );
     }
 
     return $c->render( status => 200, openapi => { job_id => $job_id } );
@@ -280,8 +318,10 @@ sub retry_package {
 
 sub get_image {
     my $c = shift->openapi->valid_input or return;
+    my $package_id = $c->validation->param('package_id');
     my $image = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_image( $c->validation->param('image_id') );
-    return $c->render( status => 404, openapi => { error => 'Image not found' } ) unless $image;
+    return $c->render( status => 404, openapi => { error => 'Image not found' } )
+        unless $image && $image->{aicat_prompt_package_id} == $package_id;
 
     $c->res->headers->content_type( $image->{mime_type} // 'application/octet-stream' );
     return $c->render( data => $image->{data} );
@@ -298,7 +338,18 @@ sub get_report {
 
 sub import_report {
     my $c = shift->openapi->valid_input or return;
-    my $result = Koha::Plugin::Fi::Hypernova::AICataloguer::Cataloguer->import_report( $c->validation->param('report_id') );
+    my $report_id = $c->validation->param('report_id');
+    my $report = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_report($report_id);
+    return $c->render( status => 404, openapi => { error => 'Report not found' } ) unless $report;
+    return $c->render( status => 409, json => { error => 'Report has already been imported' } )
+        if $report->{status} eq 'imported' || $report->{biblionumber};
+
+    my $result = eval { Koha::Plugin::Fi::Hypernova::AICataloguer::Cataloguer->import_report($report_id) };
+    if ($@) {
+        my $err = $@;
+        chomp $err;
+        return $c->render( status => 400, json => { error => $err } );
+    }
     return $c->render( status => 200, openapi => $result );
 }
 
@@ -308,45 +359,79 @@ sub _borrowernumber {
     return C4::Context->userenv ? C4::Context->userenv->{number} : undef;
 }
 
-sub _create_package {
-    my ( $batch_id, $pkg, $config ) = @_;
+sub _prepare_package {
+    my ( $pkg, $config ) = @_;
 
-    my $package_id = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_package(
-        {
-            aicat_prompt_batch_id => $batch_id,
-            description           => $pkg->{description},
-            itemtype              => $pkg->{itemtype},
-            marc_format           => $pkg->{marc_format},
-            marc_encoding         => $pkg->{marc_encoding},
-            prompt_code           => $pkg->{prompt_code},
-            status                => 'new',
-            created_by            => _borrowernumber(),
-        }
-    );
-
+    die "Each package must be an object\n" unless ref($pkg) eq 'HASH';
     my $images = $pkg->{images} // [];
-    my $order  = 0;
+    die "images must be an array\n" unless ref($images) eq 'ARRAY';
+
+    my @prepared_images;
     for my $img (@$images) {
+        die "Each image must be an object\n" unless ref($img) eq 'HASH';
+
         my $binary = $img->{data_base64} ? decode_base64( $img->{data_base64} ) : $img->{data};
         next unless defined $binary && length $binary;
 
         my $mime = $img->{mime_type} // 'image/jpeg';
-        my $resized = Koha::Plugin::Fi::Hypernova::AICataloguer::ImageResizer->resize(
-            {
-                data       => $binary,
-                mime_type  => $mime,
-                max_width  => $config->{ai_image_max_width},
-                max_height => $config->{ai_image_max_height},
-            }
-        );
+        die "Unsupported image type '$mime'\n" unless $mime =~ m{^image/(?:jpeg|png|gif)$};
 
+        my $resized;
+        my $ok = eval {
+            $resized = Koha::Plugin::Fi::Hypernova::AICataloguer::ImageResizer->resize(
+                {
+                    data       => $binary,
+                    mime_type  => $mime,
+                    max_width  => $config->{ai_image_max_width},
+                    max_height => $config->{ai_image_max_height},
+                }
+            );
+            1;
+        };
+        if ( !$ok ) {
+            my $err = $@ || 'Cannot decode image';
+            chomp $err;
+            die "Invalid image: $err\n";
+        }
+
+        push @prepared_images, {
+            part      => $img->{part},
+            mime_type => $resized->{mime_type},
+            filename  => $img->{filename},
+            data      => $resized->{data},
+        };
+    }
+
+    return {
+        fields => {
+            description   => $pkg->{description},
+            itemtype      => $pkg->{itemtype},
+            marc_format   => $pkg->{marc_format},
+            marc_encoding => $pkg->{marc_encoding},
+            prompt_code   => $pkg->{prompt_code},
+            status        => 'new',
+            created_by    => _borrowernumber(),
+        },
+        images => \@prepared_images,
+    };
+}
+
+sub _insert_package {
+    my ( $batch_id, $prepared ) = @_;
+
+    my $package_id = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_package(
+        { %{ $prepared->{fields} }, aicat_prompt_batch_id => $batch_id }
+    );
+
+    my $order = 0;
+    for my $img ( @{ $prepared->{images} } ) {
         Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_image(
             {
                 aicat_prompt_package_id => $package_id,
                 part                    => $img->{part},
-                mime_type               => $resized->{mime_type},
+                mime_type               => $img->{mime_type},
                 filename                => $img->{filename},
-                data                    => $resized->{data},
+                data                    => $img->{data},
                 sort_order              => $order++,
             }
         );

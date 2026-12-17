@@ -22,6 +22,7 @@ use File::Slurp qw(read_file);
 
 BEGIN {
     require C4::Context;
+    C4::Context->import;
     my $dir = C4::Context->config('pluginsdir');
     my @dirs = ref($dir) eq 'ARRAY' ? @$dir : ($dir);
     push @INC, grep { defined && $_ ne '' } @dirs;

@@ -298,6 +298,7 @@ sub import_report {
 
     my $report = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_report($report_id) or die "Report $report_id not found\n";
     die "Report has no import batch\n" unless $report->{import_batch_id};
+    die "Report has already been imported\n" if $report->{status} eq 'imported' || $report->{biblionumber};
 
     my ($added) = BatchCommitRecords( { batch_id => $report->{import_batch_id}, framework => '' } );
 

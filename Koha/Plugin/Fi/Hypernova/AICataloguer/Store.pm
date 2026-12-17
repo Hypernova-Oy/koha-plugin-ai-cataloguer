@@ -105,6 +105,11 @@ sub list_batches {
     );
 }
 
+sub delete_batch {
+    my ($id) = @_;
+    dbh->do( 'DELETE FROM ' . _table('aicat_prompt_batches') . ' WHERE aicat_prompt_batch_id = ?', undef, $id );
+}
+
 sub update_batch {
     my ($id, $fields) = @_;
     _check_columns( 'aicat_prompt_batches', $fields );
@@ -310,11 +315,12 @@ sub commit_batch {
 
 sub claim_batch {
     my ($batch_id) = @_;
-    return dbh->do(
+    my $rows = dbh->do(
         'UPDATE ' . _table('aicat_prompt_batches') .
         " SET status = 'queued', committed_on = NOW() WHERE aicat_prompt_batch_id = ? AND status NOT IN ('queued','running') AND EXISTS (SELECT 1 FROM " . _table('aicat_prompt_packages') . " WHERE aicat_prompt_batch_id = ? AND status = 'new')",
         undef, $batch_id, $batch_id
     );
+    return ( defined $rows && $rows > 0 ) ? 1 : 0;
 }
 
 1;

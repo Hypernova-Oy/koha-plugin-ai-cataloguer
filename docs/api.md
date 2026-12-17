@@ -56,6 +56,18 @@ Static assets: `/api/v1/contrib/aicataloguer/static/...`.
 
 Served via `static_routes` using Koha's `Koha::REST::V1::Static#get`.
 
+## Error handling
+
+- Invalid package/image payloads (unsupported MIME type, undecodable image,
+  malformed package objects) return `400` and do not leave partial packages or
+  orphan batches behind.
+- Committing an empty or already queued/running batch returns `409`.
+- Deleting a missing package/report and requesting an image under the wrong
+  package return `404`.
+- Importing a report twice returns `409`; an import failure returns `400`.
+- Image results are scoped to the `{package_id}` in the URL (an image id from a
+  different package is treated as not found).
+
 ## Permission mapping (`x-koha-authorization`)
 
 | operation            | permission           |

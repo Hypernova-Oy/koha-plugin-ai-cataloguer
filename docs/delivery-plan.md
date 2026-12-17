@@ -44,10 +44,17 @@ Each stage is independently testable and shippable.
 
 ## Stage 6 — Hardening + release (in progress)
 
-- Error handling, docs, `build.sh`, kpz. (REST permission enforcement is in
-  place via `x-koha-authorization`.)
+- Error handling, docs, `build.sh`, kpz. REST permission enforcement is in
+  place via `x-koha-authorization`, with a permission-matrix test.
 - Done: live dev-instance setup in `pluginsdir`, full test suite including
-  Stage 5 REST/static tests, browser end-to-end verification (login, config,
-  camera + upload, background job with mock AI, MARC staging/import, retry,
-  delete) with screenshots.
-- Remaining: real-provider AI sample verification, release tagging/package.
+  Stage 5 REST/static tests and hardening tests; browser end-to-end verification
+  (login, config, camera + upload, background job with mock AI, MARC
+  staging/import, retry, delete) with screenshots.
+- Hardening: invalid image/package payloads rejected atomically (`400`), commit
+  races/empty batches return `409` (`claim_batch` now returns a real boolean),
+  image access is package-scoped, double-import is guarded, CLI bootstrap loads
+  `C4::Context` correctly and is covered by `t/cli.t`, `build.sh` validates the
+  built frontend manifest/assets before packaging.
+- Release: package build verified (`.kpz` includes built SPA bundle and
+  executable CLI script); tagged `v1.0.0`.
+- Remaining: real-provider AI sample verification (requires API credentials).

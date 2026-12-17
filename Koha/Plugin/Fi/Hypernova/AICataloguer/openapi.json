@@ -190,6 +190,17 @@
               }
             }
           }
+        },
+        "400": {
+          "description": "Invalid package payload",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     }
@@ -234,6 +245,17 @@
         },
         "500": {
           "description": "Internal error",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "No pending packages or already processing",
           "schema": {
             "type": "object",
             "properties": {
@@ -342,6 +364,17 @@
               }
             }
           }
+        },
+        "400": {
+          "description": "Invalid package payload",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     }
@@ -422,6 +455,17 @@
         },
         "500": {
           "description": "Internal error",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Not found",
           "schema": {
             "type": "object",
             "properties": {
@@ -527,6 +571,17 @@
         },
         "500": {
           "description": "Internal error",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "Could not enqueue retry",
           "schema": {
             "type": "object",
             "properties": {
@@ -691,6 +746,28 @@
         },
         "500": {
           "description": "Internal error",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Import failed",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "Report already imported",
           "schema": {
             "type": "object",
             "properties": {

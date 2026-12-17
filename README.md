@@ -84,7 +84,7 @@ Run the test suite as the Koha user (needed for `KOHA_CONF` and database
 access; the repo path is also on `PERL5LIB` via `.`):
 
     sudo koha-shell koha-dev-1 -c 'cd /var/lib/koha/koha-dev-1/plugins && \
-      PERL5LIB="/usr/share/koha/lib:." prove t/00-load.t t/image-resizer.t t/parse.t t/db_dependent/'
+      PERL5LIB="/usr/share/koha/lib:." prove t/00-load.t t/image-resizer.t t/parse.t t/cli.t t/db_dependent/'
 
 The REST tests use Koha's test helpers (`t/lib/TestBuilder.pm`, `t/lib/Mocks.pm`
 and `t/lib/Mocks/`) which are ignored in git; copy them from the Koha source
