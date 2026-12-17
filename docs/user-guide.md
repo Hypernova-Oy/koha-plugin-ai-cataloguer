@@ -78,7 +78,9 @@ queued.
    queues a background job.
 4. Open **Packages**. The list refreshes automatically; use the status filter or
    **View** to inspect a package. Wait until the status is `done`.
-5. On the package page review **AI notes**, **Warnings**, the MARC card link and
+5. On the package page use **Previous package** / **Next package** or the
+   **←** / **→** arrow keys to move through packages in the same batch.
+   Review **AI notes**, **Warnings**, the MARC card button and
    the raw MARCXML. Click **Import into catalogue** to commit the staged record;
    the resulting biblionumber is linked on the page.
 6. If the result is wrong, edit the package details and click **Retry** to send

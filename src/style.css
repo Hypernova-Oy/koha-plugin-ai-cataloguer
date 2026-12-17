@@ -343,3 +343,7 @@
 .aicat-marc-card-content .cardimage .note {
   margin-top: 0.4em;
 }
+
+.aicat-package-nav {
+  align-items: center;
+}

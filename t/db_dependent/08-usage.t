@@ -254,11 +254,22 @@ subtest 'REST endpoints expose usage summaries and breakdowns' => sub {
     is( 0 + $t->tx->res->json->[0]{ai_usage}{total_cost}, 0.5, 'package list includes usage summary' );
 
     my $pkg2 = _create_package( $batch_id, 'second page book' );
+    my $pkg3 = _create_package( $batch_id, 'third page book' );
     $t->get_ok("$base/prompt-packages?aicat_prompt_batch_id=$batch_id&limit=1&offset=0")->status_is(200);
     is( scalar @{ $t->tx->res->json }, 1, 'limit=1 returns one package' );
-    is( $t->tx->res->json->[0]{aicat_prompt_package_id}, $pkg2, 'offset=0 returns newest package' );
+    is( $t->tx->res->json->[0]{aicat_prompt_package_id}, $pkg3, 'offset=0 returns newest package' );
     $t->get_ok("$base/prompt-packages?aicat_prompt_batch_id=$batch_id&limit=1&offset=1")->status_is(200);
-    is( $t->tx->res->json->[0]{aicat_prompt_package_id}, $pkg_id, 'offset=1 returns the older package' );
+    is( $t->tx->res->json->[0]{aicat_prompt_package_id}, $pkg2, 'offset=1 returns the middle package' );
+
+    $t->get_ok("$base/prompt-packages/$pkg2")->status_is(200);
+    my $nav = $t->tx->res->json;
+    is( $nav->{prev_package_id}, $pkg_id, 'prev_package_id points to previous package in batch' );
+    is( $nav->{next_package_id}, $pkg3, 'next_package_id points to next package in batch' );
+    $t->get_ok("$base/prompt-packages/$pkg_id")->status_is(200);
+    ok( !$t->tx->res->json->{prev_package_id}, 'first package has no previous package' );
+    is( $t->tx->res->json->{next_package_id}, $pkg2, 'first package next points to second' );
+    $t->get_ok("$base/prompt-packages/$pkg3")->status_is(200);
+    ok( !$t->tx->res->json->{next_package_id}, 'last package has no next package' );
 
     $t->get_ok("$base/prompt-batches")->status_is(200);
 };

@@ -291,6 +291,12 @@ sub get_package {
     if ( $pkg->{aicat_prompt_batch_id} ) {
         $pkg->{batch_ai_usage} = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::usage_summary_for_batch( $pkg->{aicat_prompt_batch_id} );
     }
+    $pkg->{prev_package_id} = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::adjacent_package_id(
+        $pkg->{aicat_prompt_package_id}, $pkg->{aicat_prompt_batch_id}, 'prev'
+    );
+    $pkg->{next_package_id} = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::adjacent_package_id(
+        $pkg->{aicat_prompt_package_id}, $pkg->{aicat_prompt_batch_id}, 'next'
+    );
     return $c->render( status => 200, openapi => $pkg );
 }
 

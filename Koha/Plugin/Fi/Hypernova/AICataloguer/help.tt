@@ -132,8 +132,10 @@
     <li>Open <strong>Packages</strong>. The list refreshes automatically; use the
       status filter or <strong>View</strong> to inspect a package. Wait until the
       status is <code>done</code>.</li>
-    <li>On the package page review <strong>AI notes</strong>,
-      <strong>Warnings</strong>, the <strong>View MARC card</strong> link and the
+    <li>On the package page use <strong>Previous package</strong> / <strong>Next package</strong>
+      or the <strong>←</strong> / <strong>→</strong> arrow keys to move through packages in
+      the same batch. Review <strong>AI notes</strong>,
+      <strong>Warnings</strong>, the <strong>View MARC card</strong> button and the
       raw MARCXML. Click <strong>Import into catalogue</strong> to commit the
       staged record; the resulting biblionumber is linked on the page.</li>
     <li>If the result is wrong, edit the package details and click

@@ -86,7 +86,7 @@ onMounted(loadMeta)
 
     <NewPackage v-if="activeTab === 'catalogue'" @created="onPackageCreated" />
     <Packages v-else-if="activeTab === 'packages'" :batch-filter="packagesBatchFilter" @view="viewPackage" />
-    <PackageDetail v-else-if="activeTab === 'detail' && selectedPackageId" :package-id="selectedPackageId" @back="selectTab('packages')" @deleted="onPackageDeleted" />
+    <PackageDetail v-else-if="activeTab === 'detail' && selectedPackageId" :package-id="selectedPackageId" @back="selectTab('packages')" @deleted="onPackageDeleted" @navigate="viewPackage" />
     <Batches v-else-if="activeTab === 'batches'" @view-packages="showPackagesForBatch" />
     <Prompts v-else-if="activeTab === 'prompts'" />
     <Config v-else-if="activeTab === 'config'" />

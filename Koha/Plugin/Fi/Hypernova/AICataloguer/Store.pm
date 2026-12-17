@@ -209,6 +209,22 @@ sub next_pending_package_ids_in_batch {
     );
 }
 
+sub adjacent_package_id {
+    my ( $package_id, $batch_id, $direction ) = @_;
+    my $op    = $direction && $direction eq 'prev' ? '<' : '>';
+    my $order = $direction && $direction eq 'prev' ? 'DESC' : 'ASC';
+    my @where = ("aicat_prompt_package_id $op ?");
+    my @vals  = ($package_id);
+    if ( defined $batch_id ) {
+        push @where, 'aicat_prompt_batch_id = ?';
+        push @vals, $batch_id;
+    }
+    my $sql = 'SELECT aicat_prompt_package_id FROM ' . _table('aicat_prompt_packages')
+        . ' WHERE ' . join( ' AND ', @where )
+        . " ORDER BY aicat_prompt_package_id $order LIMIT 1";
+    return dbh->selectrow_array( $sql, undef, @vals );
+}
+
 sub pending_packages_in_batch {
     my ($batch_id) = @_;
     return dbh->selectall_arrayref(

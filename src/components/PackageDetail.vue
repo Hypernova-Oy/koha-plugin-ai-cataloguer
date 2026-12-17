@@ -4,7 +4,7 @@ import { api, formatCost, formatTokens, imageUrl, partLabel } from '../api'
 import Modal from './Modal.vue'
 
 const props = defineProps({ packageId: { type: Number, required: true } })
-const emit = defineEmits(['back', 'deleted'])
+const emit = defineEmits(['back', 'deleted', 'navigate'])
 const meta = inject('meta')
 const notify = inject('notify')
 
@@ -35,6 +35,25 @@ function syncEdit(p) {
   edit.prompt_code = p.prompt_code || ''
 }
 
+
+function navigateTo(packageId) {
+  if (packageId) emit('navigate', packageId)
+}
+
+function onWindowKeydown(event) {
+  if (imageModal.value || marcCardModal.value.open) return
+  const target = event.target
+  const tag = (target?.tagName || '').toLowerCase()
+  if (target?.isContentEditable || ['input', 'textarea', 'select'].includes(tag)) return
+  if (event.altKey || event.ctrlKey || event.metaKey) return
+  if (event.key === 'ArrowLeft' && pkg.value?.prev_package_id) {
+    event.preventDefault()
+    emit('navigate', pkg.value.prev_package_id)
+  } else if (event.key === 'ArrowRight' && pkg.value?.next_package_id) {
+    event.preventDefault()
+    emit('navigate', pkg.value.next_package_id)
+  }
+}
 
 function openImage(image) {
   imageModal.value = {
@@ -186,11 +205,15 @@ async function remove() {
 
 onMounted(() => {
   load(true)
+  window.addEventListener('keydown', onWindowKeydown)
   timer = setInterval(() => {
     if (pkg.value && ['new', 'processing'].includes(pkg.value.status)) load()
   }, 5000)
 })
-onUnmounted(() => { if (timer) clearInterval(timer) })
+onUnmounted(() => {
+  if (timer) clearInterval(timer)
+  window.removeEventListener('keydown', onWindowKeydown)
+})
 </script>
 
 <template>
@@ -204,6 +227,25 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
     <p v-if="loading && !pkg">Loading…</p>
 
     <template v-if="pkg">
+      <div class="aicat-actions aicat-package-nav">
+        <button
+          type="button"
+          class="btn btn-default btn-sm"
+          :disabled="!pkg.prev_package_id"
+          @click="navigateTo(pkg.prev_package_id)"
+        >
+          ← Previous package<span v-if="pkg.prev_package_id"> #{{ pkg.prev_package_id }}</span>
+        </button>
+        <button
+          type="button"
+          class="btn btn-default btn-sm"
+          :disabled="!pkg.next_package_id"
+          @click="navigateTo(pkg.next_package_id)"
+        >
+          Next package<span v-if="pkg.next_package_id"> #{{ pkg.next_package_id }}</span> →
+        </button>
+        <span class="aicat-hint">Use ← / → arrow keys to navigate packages in this batch</span>
+      </div>
       <p>
         Status: <span class="badge" :class="pkg.status">{{ pkg.status }}</span>
         <span v-if="pkg.aicat_prompt_batch_id"> · Batch {{ pkg.aicat_prompt_batch_id }}</span>
