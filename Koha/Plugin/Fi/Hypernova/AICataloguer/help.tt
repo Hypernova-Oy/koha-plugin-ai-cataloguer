@@ -1,0 +1,261 @@
+[% USE raw %]
+[% WRAPPER 'wrapper-staff-tool-plugin.inc' method=active_method plugin_title='AI Cataloguer help' %]
+
+<style nonce="[% Koha.CSPNonce | $raw %]">
+.aicat-help { max-width: 1050px; }
+.aicat-help h2 { margin-top: 1.4em; }
+.aicat-help h2:first-child { margin-top: 0; }
+.aicat-help h3 { margin-top: 1em; }
+.aicat-help pre {
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  background: #f6f8fa;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+  padding: 0.7em;
+}
+.aicat-help code { white-space: normal; }
+.aicat-help .aicat-help-toc ul { margin-bottom: 0; }
+.aicat-help .step-list li { margin-bottom: 0.35em; }
+</style>
+
+<div id="aicat-help" class="aicat-help" data-help-url="[% help_url | html %]">
+
+  <h2>AI Cataloguer help</h2>
+  <p class="lead">
+    AI Cataloguer turns photographs or scans of a piece of work into an RDA MARC21
+    bibliographic record using an AI model. Capture or upload images, give the work
+    a little context, and the plugin sends the image set to an OpenAI-compatible
+    endpoint. The result is staged in Koha's reservoir so you can review the MARC
+    card and AI notes before importing the record into the catalogue.
+  </p>
+
+  <div class="aicat-help-toc card">
+    <div class="card-body">
+      <strong>On this page</strong>
+      <ul>
+        <li><a href="#before-you-start">Before you start (permissions, AI configuration, camera)</a></li>
+        <li><a href="#quick-start">Quick start in Koha</a></li>
+        <li><a href="#prompts">Prompts and placeholders</a></li>
+        <li><a href="#cli">CLI for bulk cataloguing</a></li>
+        <li><a href="#usage">AI usage and cost</a></li>
+        <li><a href="#troubleshooting">Troubleshooting</a></li>
+      </ul>
+    </div>
+  </div>
+
+  <h2 id="before-you-start">Before you start</h2>
+
+  <h3>Permissions</h3>
+  <p>AI Cataloguer uses Koha's <code>editcatalogue</code> permission with these sub-permissions:</p>
+  <ul>
+    <li><strong>aicat_read</strong> — view packages, images, reports and cost information</li>
+    <li><strong>aicat_create</strong> — create/edit packages and prompts, resync item types</li>
+    <li><strong>aicat_useai</strong> — send packages to the AI, import reports, change AI configuration</li>
+    <li><strong>aicat_delete</strong> — delete packages and prompts</li>
+  </ul>
+  <p>
+    To open the plugin pages, the user also needs Koha's plugin permissions
+    (<code>plugins</code>: <code>tool</code> for cataloguing and
+    <code>configure</code> for configuration).
+  </p>
+
+  <h3>Configure the AI connection</h3>
+  <p>
+    Open <a href="[% config_url | html %]">Configure AI</a> (also available as the
+    <strong>Configure AI</strong> tab on the cataloguing page) and set:
+  </p>
+  <ul>
+    <li><strong>AI base URL</strong> — an OpenAI-compatible endpoint, e.g.
+      <code>https://api.mistral.ai/v1</code> or <code>https://api.deepseek.com</code></li>
+    <li><strong>AI API key</strong> — the key for that endpoint</li>
+    <li><strong>AI model</strong> — e.g. <code>pixtral-12b-2409</code> or
+      <code>deepseek-v4-flash</code></li>
+    <li><strong>AI cataloguing batch size</strong> — packages sent per AI request
+      (default 10)</li>
+    <li><strong>Max image width/height</strong> — stored image dimensions
+      (default 640×480)</li>
+    <li>Optional <strong>AI cost currency</strong> and per-1M-token price overrides,
+      used when the provider does not report a cost and no built-in price matches</li>
+  </ul>
+  <p>
+    Click <strong>Save configuration</strong>. If you added or renamed Koha item
+    types, click <strong>Resync item types</strong> so the item type drop-down
+    includes them.
+  </p>
+  <div class="alert alert-info">
+    A Koha background jobs worker must be running for submitted packages to be
+    processed. Without it, packages stay in status <code>new</code> and batches
+    stay queued.
+  </div>
+
+  <h3>Images and camera</h3>
+  <ul>
+    <li>Accepted formats are JPEG, PNG and GIF. Images are downscaled to the
+      configured maximum dimensions before storage; originals are not kept.</li>
+    <li>Browser camera capture requires a secure context: HTTPS, or
+      <code>http://localhost</code> / <code>http://127.0.0.1</code>.</li>
+    <li>Upload from disk works without a camera and accepts multiple files at once.</li>
+    <li>Each image has a <strong>part</strong> label (Cover, Back cover, Title page,
+      Index page, Contents page by default) passed to the AI. Parts come from Koha's
+      <code>AICat-PoW-parts</code> authorised value; edit them under
+      <strong>Administration › Authorised values</strong>.</li>
+  </ul>
+
+  <h2 id="quick-start">Quick start in Koha</h2>
+  <ol class="step-list">
+    <li>Open <a href="[% tool_url | html %]">AI Cataloguer</a> and stay on the
+      <strong>New batch</strong> tab.</li>
+    <li>For each work:
+      <ul>
+        <li>add images by upload or camera and set each image's part;</li>
+        <li>optionally choose an <strong>Item type</strong> (seeded from Koha item
+          types into <code>AICat-itemtypes</code>);</li>
+        <li>optionally add a <strong>Description</strong> (for example a shelfmark
+          or a note about what the work is);</li>
+        <li>leave <strong>MARC format / flavour</strong> and
+          <strong>MARC serialization</strong> at their defaults unless you need
+          something else (MARCXML is required for staging into Koha);</li>
+        <li>choose a <strong>Prompt template</strong> (<code>DEFAULT</code> for
+          normal cataloguing, <code>4-SEGMENT-CARD</code> for legacy four-segment
+          cataloguing cards).</li>
+      </ul>
+    </li>
+    <li>Click <strong>Create &amp; catalogue</strong> (or
+      <strong>Create &amp; catalogue batch</strong> for more than one work). The
+      plugin creates the packages, saves the images, and queues a background job.</li>
+    <li>Open <strong>Packages</strong>. The list refreshes automatically; use the
+      status filter or <strong>View</strong> to inspect a package. Wait until the
+      status is <code>done</code>.</li>
+    <li>On the package page review <strong>AI notes</strong>,
+      <strong>Warnings</strong>, the <strong>View MARC card</strong> link and the
+      raw MARCXML. Click <strong>Import into catalogue</strong> to commit the
+      staged record; the resulting biblionumber is linked on the page.</li>
+    <li>If the result is wrong, edit the package details and click
+      <strong>Retry</strong> to send it to the AI again (a batch that is currently
+      queued/running cannot be retried until it finishes). <strong>Delete</strong>
+      removes the package and its data.</li>
+    <li>Use <strong>Batches</strong> to see progress, job ids, AI batch size, token
+      totals, cost, and <strong>Usage details</strong> per AI call.</li>
+  </ol>
+
+  <h2 id="prompts">Prompts and placeholders</h2>
+  <p>
+    Prompt templates are stored in the plugin's <code>aicat_prompts</code> table and
+    managed on the <strong>Prompts</strong> tab. Two templates are seeded:
+  </p>
+  <ul>
+    <li><code>DEFAULT</code> — general RDA/MARC cataloguing prompt</li>
+    <li><code>4-SEGMENT-CARD</code> — for old four-segment MARC cataloguing cards
+      (084 shelf parsing, typewriter I/1 normalisation)</li>
+  </ul>
+  <p>Templates can use these placeholders (resolved when a package is sent to the AI):</p>
+  <ul>
+    <li><code>&lt;&lt;AICat-itemtype&gt;&gt;</code> — package item type (or <code>(none)</code>)</li>
+    <li><code>&lt;&lt;description&gt;&gt;</code> — package description (or <code>(none)</code>)</li>
+    <li><code>&lt;&lt;MARC-format&gt;&gt;</code> — MARC format/flavour</li>
+    <li><code>&lt;&lt;MARC-encoding&gt;&gt;</code> — MARC serialization (default <code>MARCXML</code>)</li>
+    <li><code>&lt;&lt;image-parts&gt;&gt;</code> — comma-separated list of image parts</li>
+  </ul>
+  <p>
+    Unknown placeholders are left in the prompt text unchanged. <code>DEFAULT</code>
+    cannot be deleted; other prompt codes can be created and deleted. The resolved
+    prompt is stored on the package for reproducibility.
+  </p>
+
+  <h2 id="cli">CLI for bulk cataloguing</h2>
+  <p>
+    Run the CLI as the Koha instance user (for example with
+    <code>sudo koha-shell koha-dev-1</code>). Show all commands or command-specific
+    help with <code>--help</code>:
+  </p>
+  <pre>CLI=/var/lib/koha/koha-dev-1/plugins/Koha/Plugin/Fi/Hypernova/AICataloguer/scripts/aicataloguer
+sudo koha-shell koha-dev-1 -c "perl $CLI --help"
+sudo koha-shell koha-dev-1 -c "perl $CLI batch-add --help"</pre>
+  <p>Typical workflow:</p>
+  <ol class="step-list">
+    <li><code>aicataloguer batch-create --marc-format MARC21 --marc-encoding MARCXML --prompt-code DEFAULT</code>
+      — prints the new batch id.</li>
+    <li><code>aicataloguer batch-add --batch-id N --manifest FILE.json</code> — adds
+      the packages and images. A manifest is a JSON array of package objects; all
+      fields except <code>images</code> are optional, and every image file must
+      exist and be readable by the Koha user or the whole manifest is rejected.</li>
+    <li><code>aicataloguer batch-commit --batch-id N</code> — queues one background
+      job for the batch.</li>
+    <li><code>aicataloguer status --batch-id N</code> — shows status and package
+      counts; omit the id to list all batches.</li>
+    <li>Results appear in the GUI <strong>Packages</strong> view for review and
+      import.</li>
+  </ol>
+  <pre>[
+  {
+    "description": "Old Finnish novel",
+    "itemtype": "BOOK",
+    "marc_format": "MARC21",
+    "marc_encoding": "MARCXML",
+    "prompt_code": "DEFAULT",
+    "images": [
+      { "part": "COVER", "file": "/srv/images/book-001/cover.jpg" },
+      { "part": "TITLEPAGE", "file": "/srv/images/book-001/title.jpg" }
+    ]
+  }
+]</pre>
+  <p>AI configuration from the CLI:</p>
+  <pre>aicataloguer config get
+aicataloguer config set --ai-base-url https://api.deepseek.com \
+  --ai-model deepseek-v4-flash --ai-api-key YOUR_KEY</pre>
+
+  <h2 id="usage">AI usage and cost</h2>
+  <p>
+    Every successful AI call records token usage (prompt, completion, total,
+    cache-hit/miss, reasoning) and a cost when the provider reports one or when
+    the model has built-in published pricing / configured per-1M-token overrides.
+    Costs for a multi-package AI call are split evenly across the packages in that
+    call. The <strong>Batches</strong> view shows the complete batch total and
+    per-call details; package pages show the allocated package share and the
+    complete batch total.
+  </p>
+
+  <h2 id="troubleshooting">Troubleshooting</h2>
+  <ul>
+    <li><strong>Package stays <code>new</code>, batch stays queued</strong> — check
+      that the Koha background jobs worker is running and inspect the job in
+      <strong>Administration › Background jobs</strong>. For CLI-created batches,
+      also check <code>aicataloguer status --batch-id N</code>.</li>
+    <li><strong>AI error on a package</strong> — open the package; the failure
+      reason is shown in the error banner. Check the base URL, API key, model and
+      that the model accepts images, then <strong>Retry</strong>.</li>
+    <li><strong>Camera button reports camera unavailable</strong> — use HTTPS or
+      localhost, allow camera permission in the browser, and make sure a camera is
+      connected.</li>
+    <li><strong>Image rejected</strong> — only JPEG, PNG and GIF are accepted, and
+      the file must be a decodable image. For CLI manifests, check that the path
+      exists and is readable by the Koha instance user.</li>
+    <li><strong>Item type missing from the form</strong> — open
+      <a href="[% config_url | html %]">Configure AI</a> and click
+      <strong>Resync item types</strong>.</li>
+    <li><strong>Import fails</strong> — check the AI notes and warnings first; the
+      MARCXML must be valid for the configured MARC flavour. Use
+      <strong>Retry</strong> if the AI produced an unusable record.</li>
+    <li><strong>Missing menu or permission errors</strong> — confirm the user has
+      <code>editcatalogue</code> with the required <code>aicat_*</code>
+      sub-permissions and the plugin <code>tool</code>/<code>configure</code>
+      permissions.</li>
+  </ul>
+
+</div>
+
+<script nonce="[% Koha.CSPNonce | $raw %]">
+(function () {
+  var help = document.getElementById('aicat-help');
+  var link = document.getElementById('helper');
+  if (!help || !link || !help.dataset.helpUrl) return;
+  link.href = help.dataset.helpUrl;
+  link.title = 'AI Cataloguer help';
+  link.setAttribute('aria-label', 'AI Cataloguer help');
+  var label = link.querySelector('span');
+  if (label) label.textContent = 'AI Cataloguer help';
+})();
+</script>
+
+[% END %]

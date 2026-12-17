@@ -30,10 +30,10 @@ our $metadata = {
     name            => 'AI Cataloguer',
     author          => 'Hypernova Oy',
     date_authored   => '2026-09-25',
-    date_updated    => '2026-12-17',
+    date_updated    => '2026-12-18',
     minimum_version => '24.11.00.000',
     maximum_version => undef,
-    version         => '1.1.2',
+    version         => '1.2.0',
     description     => 'Take pictures of a piece of work and use an AI model to create an RDA MARC21 record.',
     namespace       => 'aicataloguer',
 };

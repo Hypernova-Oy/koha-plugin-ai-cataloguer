@@ -3,8 +3,38 @@
 A Koha plugin that takes pictures of a piece of work and uses an AI model to
 create an RDA MARC21 record.
 
+New users: read **[docs/user-guide.md](docs/user-guide.md)** or open the
+in-staff **AI Cataloguer help** page (the staff-client Help button in the top
+right corner of the plugin pages, or the **Help** button in the plugin header).
+
 See `docs/` for the architecture, database schema, API contract and delivery
 plan.
+
+## Quick start
+
+1. **Configure the AI.** In the staff client open **Tools › Tool plugins** (or
+   **Tools › Plugins**) and choose AI Cataloguer. On the **Configure AI** tab
+   enter the AI base URL, API key and model, then save. A typical DeepSeek
+   setup is `https://api.deepseek.com`, model `deepseek-v4-flash`; a vision
+   model such as `pixtral-12b-2409` works with `https://api.mistral.ai/v1`.
+2. **Catalogue a work.** On the **New batch** tab add at least one image (upload
+   a JPEG/PNG/GIF or use the browser camera), choose its part (Cover, Title
+   page, ...), optionally set item type, description, MARC format/serialization
+   and prompt template, then click **Create & catalogue**. Add several works to
+   submit them in one batch.
+3. **Review the result.** Open **Packages**, wait for the background worker to
+   finish (status `done`), then open the package. Review AI notes, warnings and
+   the MARC card; click **Import into catalogue** to create the bibliographic
+   record, or **Retry** to run the AI again.
+4. **Track cost and progress.** **Batches** shows batches, jobs, token totals and
+   per-AI-call cost details; **Prompts** manages prompt templates.
+
+Permissions: users need the `editcatalogue` permission plus the `aicat_read`,
+`aicat_create`, `aicat_useai` and/or `aicat_delete` sub-permissions for the
+actions they perform. To open the plugin tool they also need Koha's plugin tool
+permission (`plugins` › `tool`, and `plugins` › `configure` for the
+configuration page). A Koha background jobs worker must be running for queued
+packages to be processed.
 
 ## Features
 
@@ -32,25 +62,69 @@ Open the plugin's **Configure AI** page (or use the CLI) to set:
 - AI base URL (e.g. `https://api.mistral.ai/v1`, `https://api.deepseek.com`)
 - AI API key
 - AI model (e.g. `pixtral-12b-2409`, `deepseek-v4-flash`)
-- AI cataloguing batch size (default 10)
+- AI cataloguing batch size (default 10): PromptPackages sent in one AI request
 - Max image width/height (default 640x480)
 - Optional AI cost currency (3-letter code) and per-1M-token price overrides
   (cache hit, cache miss, output); built-in published DeepSeek pricing is used
   when prices are not overridden.
 
+The **Resync item types** button on the same page refreshes the
+`AICat-itemtypes` authorised value from Koha's item types. Image parts come from
+the `AICat-PoW-parts` authorised value (seeded as `COVER`, `BACKCOVER`,
+`TITLEPAGE`, `INDEXPAGE`, `CONTENTSPAGE`); edit them under **Administration ›
+Authorised values**.
+
 ## CLI
 
-    Koha/Plugin/Fi/Hypernova/AICataloguer/scripts/aicataloguer batch-create
-    ... batch-add --batch-id N --manifest FILE.json
-    ... batch-commit --batch-id N
-    ... status [--batch-id N]
-    ... config get
-    ... config set --ai-base-url URL --ai-model MODEL --ai-cost-currency USD ...
+Run the CLI as the Koha instance user. Show all commands or command-specific
+help with `--help`:
 
-A manifest is a JSON array of package objects:
+    CLI=/var/lib/koha/koha-dev-1/plugins/Koha/Plugin/Fi/Hypernova/AICataloguer/scripts/aicataloguer
+    sudo koha-shell koha-dev-1 -c "perl $CLI --help"
+    sudo koha-shell koha-dev-1 -c "perl $CLI batch-add --help"
 
-    [ { "description": "...", "itemtype": "BOOK",
-        "images": [ { "part": "Cover", "file": "/path/img.jpg" } ] } ]
+Typical bulk workflow:
+
+    ... aicataloguer batch-create --marc-format MARC21 --marc-encoding MARCXML --prompt-code DEFAULT
+    ... aicataloguer batch-add --batch-id N --manifest FILE.json
+    ... aicataloguer batch-commit --batch-id N
+    ... aicataloguer status [--batch-id N]
+    ... aicataloguer config get
+    ... aicataloguer config set --ai-base-url URL --ai-model MODEL --ai-cost-currency USD ...
+
+A manifest is a JSON array of package objects (all fields except `images` are
+optional; every image file must exist and be readable by the Koha user,
+otherwise the whole manifest is rejected):
+
+    [
+      {
+        "description": "Old Finnish novel",
+        "itemtype": "BOOK",
+        "marc_format": "MARC21",
+        "marc_encoding": "MARCXML",
+        "prompt_code": "DEFAULT",
+        "images": [
+          { "part": "COVER", "file": "/srv/images/book-001/cover.jpg" },
+          { "part": "TITLEPAGE", "file": "/srv/images/book-001/title.jpg" }
+        ]
+      }
+    ]
+
+See `docs/api.md` for the full CLI option reference, REST API and manifest
+details.
+
+## Help and documentation
+
+- **In Koha (new users):** the staff-client **Help** button in the top right
+  corner of the plugin pages opens the local **AI Cataloguer help** page. The
+  same page is linked from the **Help** button in the plugin navigation and is
+  available directly at
+  `/cgi-bin/koha/plugins/run.pl?class=Koha::Plugin::Fi::Hypernova::AICataloguer&method=tool&view=help`.
+- **User guide:** [docs/user-guide.md](docs/user-guide.md)
+- **Design and reference:** [docs/architecture.md](docs/architecture.md),
+  [docs/database.md](docs/database.md), [docs/api.md](docs/api.md),
+  [docs/decisions.md](docs/decisions.md),
+  [docs/delivery-plan.md](docs/delivery-plan.md)
 
 ## Installing
 
@@ -66,7 +140,7 @@ Package the plugin with `./build.sh` and install/upgrade using Koha's plugin
 management page or the `koha-plugins` CLI helper:
 
     sudo koha-shell koha-dev-1 -c "perl /var/lib/koha/git/bin/devel/koha-plugins -l -f json"
-    sudo koha-shell koha-dev-1 -c "perl /var/lib/koha/git/bin/devel/koha-plugins -U /path/to/koha-plugin-ai-cataloguer-1.0.0.kpz"
+    sudo koha-shell koha-dev-1 -c "perl /var/lib/koha/git/bin/devel/koha-plugins -U /path/to/koha-plugin-ai-cataloguer-1.2.0.kpz"
 
 ## Development environment
 
@@ -93,7 +167,7 @@ Run the test suite as the Koha user (needed for `KOHA_CONF` and database
 access; the repo path is also on `PERL5LIB` via `.`):
 
     sudo koha-shell koha-dev-1 -c 'cd /var/lib/koha/koha-dev-1/plugins && \
-      PERL5LIB="/usr/share/koha/lib:." prove t/00-load.t t/image-resizer.t t/parse.t t/cli.t t/db_dependent/'
+      PERL5LIB="/usr/share/koha/lib:." prove t/00-load.t t/help.t t/image-resizer.t t/parse.t t/cli.t t/db_dependent/'
 
 The REST tests use Koha's test helpers (`t/lib/TestBuilder.pm`, `t/lib/Mocks.pm`
 and `t/lib/Mocks/`) which are ignored in git; copy them from the Koha source
@@ -119,7 +193,9 @@ instance.
 
 ### Live browser check
 
-Log in to the staff interface, then open the plugin tool page
-(`/cgi-bin/koha/plugins/run.pl?class=Koha::Plugin::Fi::Hypernova::AICataloguer&method=tool`)
-and the configuration page (`...&method=configure`). Camera capture requires a
-secure context (HTTPS or `localhost`/`127.0.0.1`).
+Log in to the staff interface, then open **Tools › Tool plugins › AI Cataloguer**
+or the plugin tool page
+(`/cgi-bin/koha/plugins/run.pl?class=Koha::Plugin::Fi::Hypernova::AICataloguer&method=tool`),
+the configuration page (`...&method=configure`) and the local help page
+(`...&method=tool&view=help`). Camera capture requires a secure context (HTTPS
+or `localhost`/`127.0.0.1`).

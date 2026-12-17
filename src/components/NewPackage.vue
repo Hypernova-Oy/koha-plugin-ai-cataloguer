@@ -6,6 +6,7 @@ import WorkEditor from './WorkEditor.vue'
 const emit = defineEmits(['created'])
 const meta = inject('meta')
 const notify = inject('notify')
+const helpUrl = inject('helpUrl', '')
 
 const works = ref([])
 const submitting = ref(false)
@@ -107,6 +108,20 @@ async function submit() {
       single PromptBatch. The batch is sent to the AI in smaller batches according to the configured AI
       cataloguing batch size.
     </p>
+
+    <details class="aicat-quickstart">
+      <summary>First time here? Quick start</summary>
+      <ol>
+        <li>Set the AI base URL, API key and model on the <strong>Configure AI</strong> tab.</li>
+        <li>Upload or capture at least one image for each work and choose each image's part.</li>
+        <li>Optionally set item type, description and prompt template, then click <strong>Create &amp; catalogue</strong>.</li>
+        <li>Open the package in <strong>Packages</strong>, review the AI notes and MARC card, then <strong>Import into catalogue</strong>.</li>
+      </ol>
+      <p class="aicat-hint">
+        Packages wait in status <code>new</code> until the Koha background jobs worker processes them.
+        <a v-if="helpUrl" :href="helpUrl">Open the full AI Cataloguer help</a>
+      </p>
+    </details>
 
     <WorkEditor
       v-for="(work, index) in works"

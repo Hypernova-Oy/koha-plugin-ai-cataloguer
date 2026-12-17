@@ -1,10 +1,11 @@
+[% USE raw %]
 [% WRAPPER 'wrapper-staff-tool-plugin.inc' method='tool' plugin_title='AI Cataloguer' %]
 
 [% FOR href IN style_urls %]
 <link rel="stylesheet" href="[% href | html %]" />
 [% END %]
 
-<div id="app" data-api="[% plugin_http_path | html %]" data-initial-tab="[% initial_tab | html %]">
+<div id="app" data-api="[% plugin_http_path | html %]" data-initial-tab="[% initial_tab | html %]" data-help-url="[% help_url | html %]">
   <p>Loading AI Cataloguer&hellip;</p>
   <noscript>JavaScript is required to use the AI Cataloguer GUI.</noscript>
 </div>
@@ -12,5 +13,18 @@
 [% FOR src IN script_urls %]
 <script type="module" src="[% src | html %]"></script>
 [% END %]
+
+<script nonce="[% Koha.CSPNonce | $raw %]">
+(function () {
+  var app = document.getElementById('app');
+  var link = document.getElementById('helper');
+  if (!app || !link || !app.dataset.helpUrl) return;
+  link.href = app.dataset.helpUrl;
+  link.title = 'AI Cataloguer help';
+  link.setAttribute('aria-label', 'AI Cataloguer help');
+  var label = link.querySelector('span');
+  if (label) label.textContent = 'AI Cataloguer help';
+})();
+</script>
 
 [% END %]

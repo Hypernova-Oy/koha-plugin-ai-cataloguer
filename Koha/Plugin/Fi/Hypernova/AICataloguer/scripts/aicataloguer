@@ -3,16 +3,8 @@
 # AI Cataloguer CLI
 #
 # Feed PromptPackages to the AI cataloguer programmatically, and configure the
-# AI client.
-#
-#   aicataloguer config get
-#   aicataloguer config set [--ai-base-url X] [--ai-api-key K] [--ai-model M]
-#                           [--ai-batch-size N] [--ai-image-max-width W]
-#                           [--ai-image-max-height H]
-#   aicataloguer batch-create [options]
-#   aicataloguer batch-add --batch-id N --manifest FILE.json
-#   aicataloguer batch-commit --batch-id N
-#   aicataloguer status [--batch-id N]
+# AI client. Run `aicataloguer --help` or `aicataloguer <command> --help` for
+# usage, examples and the manifest format.
 
 use Modern::Perl;
 use Getopt::Long;
@@ -62,31 +54,175 @@ GetOptions(
 
 my $cmd = shift @ARGV // '';
 
-if ( $opts{help} || !$cmd ) {
-    print <<USAGE;
-Usage: aicataloguer <command> [options]
-
-Commands:
-  batch-create [--ai-batch-size N] [--marc-format X] [--marc-encoding X] [--prompt-code P]
-  batch-add    --batch-id N --manifest FILE.json
-  batch-commit --batch-id N
-  status       [--batch-id N]
-  config       get
-  config       set [--ai-base-url X] [--ai-api-key K] [--ai-model M]
-                   [--ai-batch-size N] [--ai-image-max-width W] [--ai-image-max-height H]
-                   [--ai-cost-currency CUR] [--ai-price-cache-hit P]
-                   [--ai-price-cache-miss P] [--ai-price-output P]
-
-USAGE
+if ( $cmd eq 'help' ) {
+    my $topic = shift @ARGV // '';
+    print _help_text($topic);
     exit 0;
 }
 
-if    ( $cmd eq 'batch-create' ) { cmd_batch_create() }
+if ( $opts{help} ) {
+    my $topic = $cmd;
+    if ( $cmd eq 'config' ) {
+        my $sub = shift @ARGV // '';
+        $topic = $sub eq 'set' ? 'config-set' : 'config';
+    }
+    print _help_text($topic);
+    exit 0;
+}
+
+if ( !$cmd ) {
+    print _help_text('');
+    exit 0;
+}
+
+if ( $cmd eq 'batch-create' )    { cmd_batch_create() }
 elsif ( $cmd eq 'batch-add' )    { cmd_batch_add() }
 elsif ( $cmd eq 'batch-commit' ) { cmd_batch_commit() }
 elsif ( $cmd eq 'status' )       { cmd_status() }
 elsif ( $cmd eq 'config' )       { cmd_config() }
-else                             { die "Unknown command: $cmd\n" }
+else {
+    print STDERR "Unknown command: $cmd\n\n";
+    print STDERR _help_text('');
+    exit 1;
+}
+
+sub _help_text {
+    my ($topic) = @_;
+    $topic //= '';
+
+    if ( $topic eq 'batch-create' ) {
+        return <<'USAGE';
+Usage: aicataloguer batch-create [options]
+
+Create a new open PromptBatch and print its numeric batch id. Add packages with
+batch-add, then enqueue the batch with batch-commit.
+
+Options:
+  --ai-batch-size N    Packages per AI request (default: configured ai_batch_size)
+  --marc-format X      Default MARC format for packages in this batch
+  --marc-encoding X    Default MARC serialization for packages in this batch
+  --prompt-code P      Default prompt template code (e.g. DEFAULT or 4-SEGMENT-CARD)
+  -h, --help           Show this help
+
+Example:
+  aicataloguer batch-create --marc-format MARC21 --marc-encoding MARCXML --prompt-code DEFAULT
+USAGE
+    }
+
+    if ( $topic eq 'batch-add' ) {
+        return <<'USAGE';
+Usage: aicataloguer batch-add --batch-id N --manifest FILE.json
+
+Read a JSON array of package objects from FILE.json, downscale and store each
+image, append the packages to the open batch and print their package ids (one
+per line). If any package or image is invalid the whole manifest is rolled back
+and no partial packages are left behind.
+
+Manifest fields per package:
+  description     Optional freeform description shown to the AI
+  itemtype        Optional AICat-itemtypes value / Koha item type code
+  marc_format     Optional MARC format override (e.g. MARC21)
+  marc_encoding   Optional MARC serialization override (default MARCXML)
+  prompt_code     Optional prompt template code (e.g. DEFAULT, 4-SEGMENT-CARD)
+  images          Array of { "part": "...", "file": "/path/image.jpg" }
+                  Accepted files: JPEG, PNG, GIF; each file must exist and be
+                  readable by the Koha instance user. Relative paths are
+                  resolved from the current working directory.
+
+Example:
+  aicataloguer batch-add --batch-id 12 --manifest packages.json
+USAGE
+    }
+
+    if ( $topic eq 'batch-commit' ) {
+        return <<'USAGE';
+Usage: aicataloguer batch-commit --batch-id N
+
+Queue one Koha background job for the batch's pending packages and print the job
+id. The batch must contain pending packages and must not already be queued or
+running. The Koha background jobs worker must be running to process the job.
+
+Example:
+  aicataloguer batch-commit --batch-id 12
+USAGE
+    }
+
+    if ( $topic eq 'status' ) {
+        return <<'USAGE';
+Usage: aicataloguer status [--batch-id N]
+
+Without --batch-id, list batches as: id<TAB>status<TAB>job_id.
+With --batch-id, print the batch status, job id and package counts by status.
+
+Example:
+  aicataloguer status --batch-id 12
+USAGE
+    }
+
+    if ( $topic eq 'config' || $topic eq 'config-set' ) {
+        my $usage = <<'USAGE';
+Usage: aicataloguer config get
+       aicataloguer config set [options]
+
+Read or update the plugin configuration stored in Koha plugin_data. `get` prints
+all keys as key=value lines. `set` updates the supplied keys and prints the
+resulting configuration.
+
+Options (config set):
+  --ai-base-url URL          OpenAI-compatible API base URL (e.g. https://api.mistral.ai/v1)
+  --ai-api-key KEY           API key (use --ai-api-key=KEY or quote it safely)
+  --ai-model MODEL           Model name (e.g. pixtral-12b-2409, deepseek-v4-flash)
+  --ai-batch-size N          PromptPackages sent per AI request (default 10)
+  --ai-image-max-width W     Max stored image width in pixels (default 640)
+  --ai-image-max-height H    Max stored image height in pixels (default 480)
+  --ai-cost-currency CUR     Optional 3-letter display currency (e.g. USD)
+  --ai-price-cache-hit P     Optional price per 1M cached input tokens
+  --ai-price-cache-miss P    Optional price per 1M input tokens (cache miss)
+  --ai-price-output P        Optional price per 1M output tokens
+  -h, --help                 Show this help
+
+Examples:
+  aicataloguer config get
+  aicataloguer config set --ai-base-url https://api.deepseek.com --ai-model deepseek-v4-flash --ai-api-key secret
+USAGE
+        return $usage;
+    }
+
+    return <<'USAGE';
+Usage: aicataloguer <command> [options]
+
+AI Cataloguer command-line interface. Run it as the Koha instance user, for
+example:
+  sudo koha-shell koha-dev-1 -c "perl /var/lib/koha/koha-dev-1/plugins/Koha/Plugin/Fi/Hypernova/AICataloguer/scripts/aicataloguer status"
+
+Commands:
+  batch-create [options]                  Create an open PromptBatch
+  batch-add --batch-id N --manifest FILE  Append packages + images from JSON
+  batch-commit --batch-id N               Enqueue a background job for the batch
+  status [--batch-id N]                   Show batches / one batch with package counts
+  config get                              Print current AI configuration
+  config set [options]                    Update AI configuration
+  help [command]                          Show help (also: <command> --help)
+
+Selected options:
+  -h, --help    Show help for a command (e.g. aicataloguer batch-add --help)
+
+A manifest is a JSON array of package objects, for example:
+  [
+    {
+      "description": "Old Finnish novel",
+      "itemtype": "BOOK",
+      "marc_format": "MARC21",
+      "marc_encoding": "MARCXML",
+      "prompt_code": "DEFAULT",
+      "images": [
+        { "part": "COVER", "file": "/srv/images/book-001/cover.jpg" },
+        { "part": "TITLEPAGE", "file": "/srv/images/book-001/title.jpg" }
+      ]
+    }
+  ]
+USAGE
+}
 
 sub cmd_config {
     my $sub = shift @ARGV // 'get';
@@ -143,17 +279,30 @@ sub cmd_batch_create {
 }
 
 sub cmd_batch_add {
-    die "--batch-id is required\n" unless $opts{'batch-id'};
-    die "--manifest is required\n" unless $opts{manifest};
+    die "--batch-id is required (see: aicataloguer batch-add --help)\n" unless $opts{'batch-id'};
+    die "--manifest is required (see: aicataloguer batch-add --help)\n" unless $opts{manifest};
 
-    my $raw  = read_file( $opts{manifest} );
-    my $list = JSON->new->utf8->decode($raw);
-    die "Manifest must contain a JSON array\n" unless ref($list) eq 'ARRAY';
+    my $raw = eval { read_file( $opts{manifest} ) };
+    if ( !defined $raw ) {
+        my $err = $@ || 'cannot read file';
+        chomp $err;
+        die "Cannot read manifest '$opts{manifest}': $err\n";
+    }
+    my $list = eval { JSON->new->utf8->decode($raw) };
+    if ( $@ ) {
+        my $err = $@;
+        chomp $err;
+        die "Manifest '$opts{manifest}' is not valid JSON: $err\n";
+    }
+    die "Manifest must contain a JSON array of package objects\n" unless ref($list) eq 'ARRAY';
 
     my $config = Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get;
     my @ids;
     my $ok = eval {
+        my $idx = 0;
         for my $pkg (@$list) {
+            $idx++;
+            die "Manifest item #$idx must be an object\n" unless ref($pkg) eq 'HASH';
             push @ids, _create_package( $opts{'batch-id'}, $pkg, $config );
         }
         1;
@@ -220,11 +369,14 @@ sub _create_package {
     );
 
     my $ok = eval {
+        my $images = $pkg->{images} // [];
+        die "images must be an array\n" unless ref($images) eq 'ARRAY';
         my $order = 0;
-        for my $img ( @{ $pkg->{images} // [] } ) {
+        for my $img (@$images) {
             die "Each image must be an object\n" unless ref($img) eq 'HASH';
             my $file = $img->{file};
-            next unless $file && -e $file;
+            die "Each image must have a 'file' path\n" unless defined $file && length $file;
+            die "Image file not found: $file\n" unless -f $file && -r $file;
             my $binary = read_file( $file, binmode => ':raw' );
             my $mime   = _mime_from_filename($file);
             my $resized = Koha::Plugin::Fi::Hypernova::AICataloguer::ImageResizer->resize(

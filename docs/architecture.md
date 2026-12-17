@@ -2,9 +2,10 @@
 
 ## Layers (MVC)
 
-- **Model** — `Store.pm`, raw-DBI data access for the five plugin tables
+- **Model** — `Store.pm`, raw-DBI data access for the plugin tables
   (`aicat_prompts`, `aicat_prompt_batches`, `aicat_prompt_packages`,
-  `aicat_images`, `aicat_reports`). No `Koha::Object` subclasses are used.
+  `aicat_images`, `aicat_reports`, `aicat_ai_usages`,
+  `aicat_ai_usage_packages`). No `Koha::Object` subclasses are used.
 - **Service** — business logic shared by REST and CLI:
   `ImageResizer` (GD downscale), `AIClient` (OpenAI-compatible HTTP, usage
   and provider cost extraction, balance currency lookup), `Usage` (token
@@ -22,7 +23,8 @@
   `install`/`uninstall`/`upgrade`, `api_routes`, `static_routes`,
   `background_tasks`, `tool`/`configure` (thin SPA shells).
 - `Controller.pm` — reads the Vite manifest and renders the thin TT shells
-  (`tool.tt`, `configure.tt`) that load the Vue bundle.
+  (`tool.tt`, `configure.tt`) that load the Vue bundle, plus the local
+  `help.tt` user guide when `view=help` is requested on either page.
 - `Install.pm` — DDL, authorised-value seeding, permission seeding, method
   registration, uninstall cleanup.
 - `AIClient.pm` — `chat/completions` POST; configurable base URL/model/key;
@@ -116,12 +118,16 @@ Or process a single job synchronously (useful for tests/debug):
     Koha::BackgroundJobs->find($job_id)->process($args);
 
 
-## GUI serving
+## GUI serving and help
 
 - `tool` and `configure` render thin Template::Toolkit shells (`tool.tt`,
   `configure.tt`) that load the SPA bundle. `Controller.pm` reads
   `manifest.json` from the plugin bundle root and passes the hashed JS/CSS URLs
   to the template.
+- The Koha staff-client Help button (top right) is redirected on plugin pages
+  to the local `help.tt` user guide at `method=tool&view=help` (or
+  `method=configure&view=help` from the configuration page). The SPA header also
+  links to the same page via a **Help** button.
 - Built SPA files (`index.html`, `manifest.json`, `assets/`) live in the plugin
   bundle root and are served via `static_routes` -> `Koha::REST::V1::Static#get`
   under `/api/v1/contrib/aicataloguer/static/...`.

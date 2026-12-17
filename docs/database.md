@@ -9,7 +9,10 @@ All tables use the plugin-qualified prefix
 |--------------|--------------|--------------------------------|
 | prompt_code  | varchar(80)  | PK                             |
 | title        | varchar(200) | human name                     |
-| prompt       | mediumtext   | template (with <<...>> places)|
+| prompt       | mediumtext   | template (with <<...>> placeholders) |
+
+Seeded templates: `DEFAULT` (Default RDA MARC cataloguing prompt) and
+`4-SEGMENT-CARD` (4-segment card).
 
 ## aicat_prompt_batches
 
@@ -120,7 +123,8 @@ chunk selection fast with large batches. Images are stored as downscaled
 
 - `AICat-itemtypes` — from `itemtypes` (itemtype -> authorised_value,
   description -> lib truncated to 200).
-- `AICat-PoW-parts` — Cover, Back cover, Title page, Index page, Contents page.
+- `AICat-PoW-parts` — `COVER` (Cover), `BACKCOVER` (Back cover), `TITLEPAGE`
+  (Title page), `INDEXPAGE` (Index page), `CONTENTSPAGE` (Contents page).
 
 ## Permissions (flag `editcatalogue`)
 

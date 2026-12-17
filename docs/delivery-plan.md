@@ -9,7 +9,7 @@ Each stage is independently testable and shippable.
 ## Stage 1 — Scaffold + persistence (done)
 
 - Main plugin class + metadata (namespace `aicataloguer`).
-- `Install.pm`: DDL for the five tables, AV seeding (`AICat-itemtypes` from
+- `Install.pm`: DDL for the plugin tables, AV seeding (`AICat-itemtypes` from
   `itemtypes`, `AICat-PoW-parts` defaults), permission seeding, method
   registration, uninstall cleanup.
 - Lifecycle tests (`install`/`upgrade`/`uninstall`).
@@ -66,4 +66,9 @@ Each stage is independently testable and shippable.
   and a guard preventing the destructive install/uninstall test from wiping
   populated plugin tables. Default prompt reverted to the original; new
   `4-SEGMENT-CARD` prompt seeded for legacy four-segment MARC cards.
+- User onboarding QA: added the local Koha help page (`help.tt`, reachable from
+  the top-right Help button on plugin pages and the SPA Help button), a new
+  `docs/user-guide.md`, README quick start/help links, richer CLI `--help` with
+  per-command help/examples, and reconciled docs (table counts, authorised-value
+  codes, prompt placeholder behaviour, CLI options and manifest fields).
 - Remaining: real-provider AI sample verification (requires API credentials).

@@ -10,6 +10,7 @@ import Config from './components/Config.vue'
 
 const mount = document.getElementById('app')
 const initialTab = mount?.dataset.initialTab || 'catalogue'
+const helpUrl = mount?.dataset.helpUrl || ''
 const validTabs = ['catalogue', 'packages', 'detail', 'batches', 'prompts', 'config']
 const activeTab = ref(validTabs.includes(initialTab) ? initialTab : 'catalogue')
 const selectedPackageId = ref(null)
@@ -65,6 +66,7 @@ function onPackageDeleted() {
 provide('meta', meta)
 provide('reloadMeta', loadMeta)
 provide('notify', notify)
+provide('helpUrl', helpUrl)
 
 onMounted(loadMeta)
 </script>
@@ -77,6 +79,7 @@ onMounted(loadMeta)
       <button type="button" class="btn btn-default btn-sm" :class="{ active: activeTab === 'batches' }" @click="selectTab('batches')">Batches</button>
       <button type="button" class="btn btn-default btn-sm" :class="{ active: activeTab === 'prompts' }" @click="selectTab('prompts')">Prompts</button>
       <button type="button" class="btn btn-default btn-sm" :class="{ active: activeTab === 'config' }" @click="selectTab('config')">Configure AI</button>
+      <a v-if="helpUrl" class="btn btn-default btn-sm aicat-nav-help" :href="helpUrl">Help</a>
     </div>
 
     <div v-if="flash" class="aicat-flash" :class="flash.ok ? 'ok' : 'err'">{{ flash.text }}</div>

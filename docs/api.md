@@ -123,23 +123,41 @@ MARCXML delimited by a line of exactly five hyphens (`-----`). Parsing prefers e
 
 ## CLI (`scripts/aicataloguer`)
 
-Thin `Koha::Script` calling the service layer.
+Thin `Koha::Script` calling the service layer. Run it as the Koha instance
+user. Help is available globally and per command:
+
+- `aicataloguer --help` / `aicataloguer help [command]`
+- `aicataloguer <command> --help` (e.g. `aicataloguer batch-add --help`)
+
+Commands:
 
 - `aicataloguer batch-create [--ai-batch-size N] [--marc-format X] [--marc-encoding X] [--prompt-code P]`
-- `aicataloguer batch-add --batch-id N --manifest FILE.json`
-- `aicataloguer batch-commit --batch-id N`
-- `aicataloguer status [--batch-id N]`
-- `aicataloguer config get`
-- `aicataloguer config set [--ai-base-url X] [--ai-api-key K] [--ai-model M] [--ai-batch-size N] [--ai-image-max-width W] [--ai-image-max-height H]`
+  — creates an open batch and prints its id.
+- `aicataloguer batch-add --batch-id N --manifest FILE.json` — appends packages
+  and images from a JSON manifest, prints one package id per line. Missing or
+  unreadable image files, non-object packages and a non-array manifest are
+  rejected and the whole add is rolled back.
+- `aicataloguer batch-commit --batch-id N` — enqueues one background job for the
+  batch's pending packages and prints the job id.
+- `aicataloguer status [--batch-id N]` — without an id lists
+  `batch_id<TAB>status<TAB>job_id`; with an id prints batch status and package
+  counts by status.
+- `aicataloguer config get` — print all configuration keys as `key=value`.
+- `aicataloguer config set [--ai-base-url URL] [--ai-api-key KEY] [--ai-model MODEL] [--ai-batch-size N] [--ai-image-max-width W] [--ai-image-max-height H] [--ai-cost-currency CUR] [--ai-price-cache-hit P] [--ai-price-cache-miss P] [--ai-price-output P]`
+  — update the supplied keys and print the resulting configuration.
 
-A manifest is a JSON array of package objects:
+A manifest is a JSON array of package objects; all fields except `images` are
+optional (image `part` values are `AICat-PoW-parts` values such as `COVER`):
 
 ```json
 [
   {
     "description": "...",
     "itemtype": "BOOK",
-    "images": [ { "part": "Cover", "file": "/path/img.jpg" } ]
+    "marc_format": "MARC21",
+    "marc_encoding": "MARCXML",
+    "prompt_code": "4-SEGMENT-CARD",
+    "images": [ { "part": "COVER", "file": "/path/img.jpg" } ]
   }
 ]
 ```

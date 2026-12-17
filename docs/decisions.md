@@ -54,8 +54,8 @@ too short for a full prompt). Prompts are managed in the plugin's config screen.
 
 Placeholder substitution uses `<<PLACEHOLDER>>`:
 `<<AICat-itemtype>>`, `<<MARC-format>>`, `<<MARC-encoding>>`, `<<description>>`,
-`<<image-parts>>`. Unknown placeholders are left verbatim (with a warning). The
-resolved prompt text is stored on the PromptPackage for reproducibility.
+`<<image-parts>>`. Unknown placeholders are left verbatim. The resolved prompt
+text is stored on the PromptPackage for reproducibility.
 `<<image-parts>>` lists the image parts comma-separated. In addition to
 `DEFAULT`, the plugin seeds a `4-SEGMENT-CARD` prompt (title `4-segment card`)
 for legacy four-segment MARC cataloguing cards (MARCXML without leader/control
@@ -68,8 +68,9 @@ QA-variant built-in DEFAULT prompt and never overwrites custom prompts.
 - `AICat-itemtypes`: seeded from Koha's `itemtypes` (`itemtype` ->
   `authorised_value`, `description` -> `lib` truncated to 200). A re-sync action
   is exposed in the config screen (`POST /itemtypes/resync`).
-- `AICat-PoW-parts`: defaults Cover, Back cover, Title page, Index page,
-  Contents page.
+- `AICat-PoW-parts`: defaults `COVER` (Cover), `BACKCOVER` (Back cover),
+  `TITLEPAGE` (Title page), `INDEXPAGE` (Index page), `CONTENTSPAGE`
+  (Contents page).
 
 ## D8. Permissions
 
@@ -124,7 +125,7 @@ batch/job view, prompts, and AI configuration.
 ## D14. Tables
 
 `aicat_prompts`, `aicat_prompt_batches`, `aicat_prompt_packages`,
-`aicat_images`, `aicat_reports`.
+`aicat_images`, `aicat_reports`, `aicat_ai_usages`, `aicat_ai_usage_packages`.
 
 ## D15. Reservoir integration
 
