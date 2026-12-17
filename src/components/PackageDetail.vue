@@ -13,7 +13,7 @@ const loading = ref(true)
 const saving = ref(false)
 const busy = ref(false)
 const imageModal = ref(null)
-const marcCardModal = ref({ open: false, title: '', loading: false, html: '', error: '' })
+const marcCardState = ref({ loading: false, html: '', error: '' })
 const coverImageBusy = ref(false)
 const edit = reactive({
   description: '',
@@ -23,6 +23,7 @@ const edit = reactive({
   prompt_code: '',
 })
 let timer = null
+let cardRequestSeq = 0
 
 const itemtypes = computed(() => meta.value?.itemtypes || [])
 const prompts = computed(() => meta.value?.prompts || [])
@@ -41,7 +42,7 @@ function navigateTo(packageId) {
 }
 
 function onWindowKeydown(event) {
-  if (imageModal.value || marcCardModal.value.open) return
+  if (imageModal.value) return
   const target = event.target
   const tag = (target?.tagName || '').toLowerCase()
   if (target?.isContentEditable || ['input', 'textarea', 'select'].includes(tag)) return
@@ -67,45 +68,47 @@ function marcCardUrl(report) {
   const params = new URLSearchParams({ viewas: 'card' })
   if (report.biblionumber) params.set('id', report.biblionumber)
   else if (report.import_record_id) params.set('importid', report.import_record_id)
+  else return null
   return `/cgi-bin/koha/catalogue/showmarc.pl?${params.toString()}`
 }
 
-async function openMarcCard() {
-  const report = pkg.value?.report
-  if (!report) return
-  const url = marcCardUrl(report)
-  marcCardModal.value = {
-    open: true,
-    title: `MARC card — report #${report.aicat_report_id}`,
-    loading: true,
-    html: '',
-    error: '',
+async function loadMarcCard(report) {
+  const seq = ++cardRequestSeq
+  if (!report) {
+    marcCardState.value = { loading: false, html: '', error: '' }
+    return
   }
+  const url = marcCardUrl(report)
+  if (!url) {
+    marcCardState.value = { loading: false, html: '', error: 'No MARC card reference available for this report' }
+    return
+  }
+  marcCardState.value = { loading: true, html: '', error: '' }
   try {
     const res = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' } })
+    if (seq !== cardRequestSeq) return
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const html = await res.text()
+    if (seq !== cardRequestSeq) return
     const doc = new DOMParser().parseFromString(html, 'text/html')
     const card = doc.querySelector('.cardimage')
     if (!card) throw new Error('MARC card not found for this record')
-    marcCardModal.value.html = card.outerHTML
+    if (seq !== cardRequestSeq) return
+    marcCardState.value = { loading: false, html: card.outerHTML, error: '' }
   } catch (e) {
-    marcCardModal.value.error = `Could not load MARC card: ${e.message}`
-  } finally {
-    marcCardModal.value.loading = false
+    if (seq !== cardRequestSeq) return
+    marcCardState.value = { loading: false, html: '', error: `Could not load MARC card: ${e.message}` }
   }
 }
 
-function closeMarcCard() {
-  marcCardModal.value = { ...marcCardModal.value, open: false }
-}
-
 async function load(showSpinner = false) {
+  cardRequestSeq++
   if (showSpinner) loading.value = true
   try {
     const p = await api(`/prompt-packages/${props.packageId}`)
     pkg.value = p
     if (!saving.value) syncEdit(p)
+    loadMarcCard(p.report)
   } catch (e) {
     notify(`Load package failed: ${e.message}`, false)
   } finally {
@@ -113,7 +116,12 @@ async function load(showSpinner = false) {
   }
 }
 
-watch(() => props.packageId, () => { pkg.value = null; load(true) })
+watch(() => props.packageId, () => {
+  cardRequestSeq++
+  pkg.value = null
+  marcCardState.value = { loading: false, html: '', error: '' }
+  load(true)
+})
 
 async function save() {
   saving.value = true
@@ -357,9 +365,6 @@ onUnmounted(() => {
               <a :href="`/cgi-bin/koha/catalogue/detail.pl?biblionumber=${pkg.report.biblionumber}`" target="_blank" rel="noopener">{{ pkg.report.biblionumber }}</a>
             </span>
           </p>
-          <p v-if="pkg.report.import_record_id || pkg.report.biblionumber">
-            <button type="button" class="btn btn-default btn-sm" @click="openMarcCard">View MARC card</button>
-          </p>
           <template v-if="pkg.report.ai_notes">
             <h4>AI notes</h4>
             <pre class="aicat-notes">{{ pkg.report.ai_notes }}</pre>
@@ -368,10 +373,20 @@ onUnmounted(() => {
             <h4>Warnings</h4>
             <pre class="aicat-notes">{{ pkg.report.warnings }}</pre>
           </template>
-          <details v-if="pkg.report.marcxml">
-            <summary>MARCXML</summary>
-            <pre class="aicat-notes">{{ pkg.report.marcxml }}</pre>
-          </details>
+          <div class="aicat-marc-compare">
+            <div class="aicat-marc-compare-col">
+              <h4>MARCXML</h4>
+              <pre v-if="pkg.report.marcxml" class="aicat-notes aicat-marcxml">{{ pkg.report.marcxml }}</pre>
+              <p v-else class="aicat-hint">No MARCXML available for this report.</p>
+            </div>
+            <div class="aicat-marc-compare-col">
+              <h4>MARC card</h4>
+              <p v-if="marcCardState.loading">Loading MARC card&hellip;</p>
+              <p v-else-if="marcCardState.error" class="aicat-flash err">{{ marcCardState.error }}</p>
+              <div v-else-if="marcCardState.html" class="aicat-marc-card-content" v-html="marcCardState.html"></div>
+              <p v-else class="aicat-hint">MARC card not available.</p>
+            </div>
+          </div>
           <div v-if="!pkg.report.biblionumber" class="aicat-actions">
             <button type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="importReport(pkg.report.aicat_report_id)">
               Import into catalogue
@@ -406,17 +421,5 @@ onUnmounted(() => {
       </div>
     </Modal>
 
-    <Modal
-      :open="marcCardModal.open"
-      :title="marcCardModal.title"
-      dialog-class="modal-xl"
-      @close="closeMarcCard"
-    >
-      <div class="aicat-marc-card-content">
-        <p v-if="marcCardModal.loading">Loading MARC card&hellip;</p>
-        <p v-else-if="marcCardModal.error" class="aicat-flash err">{{ marcCardModal.error }}</p>
-        <div v-else v-html="marcCardModal.html"></div>
-      </div>
-    </Modal>
   </section>
 </template>

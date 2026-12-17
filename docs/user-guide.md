@@ -80,8 +80,8 @@ queued.
    **View** to inspect a package. Wait until the status is `done`.
 5. On the package page use **Previous package** / **Next package** or the
    **←** / **→** arrow keys to move through packages in the same batch.
-   Review **AI notes**, **Warnings**, the MARC card button and
-   the raw MARCXML. Click **Import into catalogue** to commit the staged record;
+   Review **AI notes**, **Warnings**, and the side-by-side MARCXML /
+   MARC card comparison. Click **Import into catalogue** to commit the staged record;
    the resulting biblionumber is linked on the page.
 6. If the result is wrong, edit the package details and click **Retry** to send
    it to the AI again (a batch that is currently queued/running cannot be

@@ -135,8 +135,7 @@
     <li>On the package page use <strong>Previous package</strong> / <strong>Next package</strong>
       or the <strong>←</strong> / <strong>→</strong> arrow keys to move through packages in
       the same batch. Review <strong>AI notes</strong>,
-      <strong>Warnings</strong>, the <strong>View MARC card</strong> button and the
-      raw MARCXML. Click <strong>Import into catalogue</strong> to commit the
+      <strong>Warnings</strong>, and the side-by-side MARCXML / MARC card comparison. Click <strong>Import into catalogue</strong> to commit the
       staged record; the resulting biblionumber is linked on the page.</li>
     <li>If the result is wrong, edit the package details and click
       <strong>Retry</strong> to send it to the AI again (a batch that is currently

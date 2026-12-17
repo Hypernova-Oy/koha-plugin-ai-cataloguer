@@ -347,3 +347,38 @@
 .aicat-package-nav {
   align-items: center;
 }
+
+.aicat-marc-compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1em;
+  align-items: start;
+  margin: 0.8em 0 1em;
+}
+
+.aicat-marc-compare-col {
+  min-width: 0;
+}
+
+.aicat-marc-compare-col h4 {
+  margin: 0 0 0.35em;
+}
+
+.aicat-marcxml {
+  max-height: 70vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.9em;
+}
+
+.aicat-marc-compare .aicat-marc-card-content {
+  max-height: 70vh;
+  overflow: auto;
+}
+
+@media (max-width: 900px) {
+  .aicat-marc-compare {
+    grid-template-columns: 1fr;
+  }
+}
