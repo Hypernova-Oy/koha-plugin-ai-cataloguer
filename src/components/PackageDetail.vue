@@ -1,6 +1,6 @@
 <script setup>
 import { computed, inject, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
-import { api, imageUrl, partLabel } from '../api'
+import { api, formatCost, formatTokens, imageUrl, partLabel } from '../api'
 
 const props = defineProps({ packageId: { type: Number, required: true } })
 const emit = defineEmits(['back', 'deleted'])
@@ -134,6 +134,44 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
         <span v-if="pkg.aicat_prompt_batch_id"> · Batch {{ pkg.aicat_prompt_batch_id }}</span>
       </p>
       <p v-if="pkg.error" class="aicat-flash err">{{ pkg.error }}</p>
+
+      <div class="aicat-detail-section">
+        <h3>AI usage &amp; cost</h3>
+        <template v-if="pkg.ai_usage && pkg.ai_usage.calls">
+          <p>
+            Package cost (allocated share):
+            <strong>{{ formatCost(pkg.ai_usage.total_cost, pkg.ai_usage.currency) }}</strong>
+            · {{ pkg.ai_usage.calls }} AI call(s)
+            · {{ formatTokens(pkg.ai_usage.prompt_tokens) }} prompt /
+            {{ formatTokens(pkg.ai_usage.completion_tokens) }} completion tokens
+          </p>
+          <p v-if="pkg.batch_ai_usage && pkg.batch_ai_usage.calls">
+            Complete batch total:
+            <strong>{{ formatCost(pkg.batch_ai_usage.total_cost, pkg.batch_ai_usage.currency) }}</strong>
+            · {{ pkg.batch_ai_usage.calls }} AI call(s)
+            · {{ formatTokens(pkg.batch_ai_usage.total_tokens) }} tokens
+          </p>
+          <details v-if="pkg.ai_usages && pkg.ai_usages.length">
+            <summary>AI call breakdown</summary>
+            <table class="aicat-table">
+              <thead>
+                <tr><th>Call</th><th>Model</th><th>Packages in call</th><th>Allocated cost</th><th>Tokens</th><th>Source</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="u in pkg.ai_usages" :key="u.aicat_ai_usage_id">
+                  <td>#{{ u.aicat_ai_usage_id }} ({{ u.created_on }})</td>
+                  <td>{{ u.model || '' }}</td>
+                  <td>{{ u.package_count }}</td>
+                  <td>{{ formatCost(u.allocated_cost, u.currency) }}</td>
+                  <td>{{ formatTokens(u.allocated_total_tokens) }}</td>
+                  <td>{{ u.cost_source || '' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </details>
+        </template>
+        <p v-else class="aicat-hint">No AI usage recorded for this package yet.</p>
+      </div>
 
       <div class="aicat-detail-section">
         <h3>Details</h3>

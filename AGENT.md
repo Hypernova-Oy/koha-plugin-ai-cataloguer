@@ -67,6 +67,11 @@ The AI response becomes a Report, attached to the PromptPackage. A Report contai
 * a reference to Koha's reservoir (import_batch_id / import_record_id)
 * a biblionumber after import
 
+AI usage analytics:
+
+* Each AI HTTP call records tokens, provider cost (when exposed) or computed token pricing, currency and per-package allocation.
+* Batches view shows complete batch cost, per-AI-call usage breakdown and tokens; Packages list/detail show allocated package cost and complete batch total.
+
 Report actions:
 
 * View the MARC card (reuse catalogue/showmarc.pl?importid=...&viewas=card).
@@ -143,6 +148,8 @@ Configuration page / REST config endpoint.
 * ai_batch_size (default 10)
 * ai_image_max_width (default 640)
 * ai_image_max_height (default 480)
+* ai_cost_currency (optional; defaults to API currency / Koha base currency)
+* ai_price_cache_hit / ai_price_cache_miss / ai_price_output (optional per-1M-token overrides; built-in DeepSeek pricing otherwise)
 
 h2. CLI configuration
 

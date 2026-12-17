@@ -37,7 +37,9 @@ Each stage is independently testable and shippable.
   camera/file images and metadata, saved as PromptPackages in one PromptBatch),
   package create/edit/list/detail (images, report, MARC card,
   import/retry/delete), batch list with one-shot package filter, readable
-  status badges, prompt management, AI configuration and itemtype resync.
+  status badges, prompt management, AI configuration and itemtype resync, plus
+  AI usage cost analytics (per-call breakdown, batch total, allocated package
+  cost) with provider currency/pricing handling.
 - `npm run build` emits the bundle into the plugin root; `static_routes` serves
   it via `Koha::REST::V1::Static#get`; `tool`/`configure` are thin shells that
   read the manifest and load the bundle.

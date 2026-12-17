@@ -21,7 +21,11 @@ use Koha::Plugin::Fi::Hypernova::AICataloguer::Install;
 
 sub list_batches {
     my $c = shift->openapi->valid_input or return;
-    return $c->render( status => 200, openapi => Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_batches() );
+    my $batches = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_batches();
+    for my $b (@$batches) {
+        $b->{ai_usage} = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::usage_summary_for_batch( $b->{aicat_prompt_batch_id} );
+    }
+    return $c->render( status => 200, openapi => $batches );
 }
 
 sub create_batch {
@@ -48,6 +52,8 @@ sub get_batch {
     my $c = shift->openapi->valid_input or return;
     my $batch = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_batch( $c->validation->param('batch_id') );
     return $c->render( status => 404, openapi => { error => 'Batch not found' } ) unless $batch;
+    $batch->{ai_usage}  = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::usage_summary_for_batch( $batch->{aicat_prompt_batch_id} );
+    $batch->{ai_usages} = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_ai_usages_for_batch( $batch->{aicat_prompt_batch_id} );
     return $c->render( status => 200, openapi => $batch );
 }
 
@@ -108,8 +114,10 @@ sub set_config {
     my $c = shift->openapi->valid_input or return;
 
     my $body = $c->req->json // {};
-    my @keys = qw(ai_base_url ai_api_key ai_model ai_batch_size ai_image_max_width ai_image_max_height);
+    my @keys = qw(ai_base_url ai_api_key ai_model ai_batch_size ai_image_max_width ai_image_max_height
+        ai_cost_currency ai_price_cache_hit ai_price_cache_miss ai_price_output);
     my @int_keys = qw(ai_batch_size ai_image_max_width ai_image_max_height);
+    my @price_keys = qw(ai_price_cache_hit ai_price_cache_miss ai_price_output);
 
     my %values;
     for my $k (@keys) {
@@ -119,6 +127,17 @@ sub set_config {
             return $c->render( status => 400, json => { error => "$k must be a positive integer" } )
                 unless defined $v && $v =~ /^\d+$/ && $v > 0;
             $v = int($v);
+        }
+        elsif ( grep { $_ eq $k } @price_keys ) {
+            return $c->render( status => 400, json => { error => "$k must be a non-negative number" } )
+                if defined $v && $v ne '' && $v !~ /^\d+(?:\.\d+)?$/;
+        }
+        elsif ( $k eq 'ai_cost_currency' ) {
+            if ( defined $v && $v ne '' ) {
+                return $c->render( status => 400, json => { error => 'ai_cost_currency must be a 3-letter currency code' } )
+                    unless $v =~ /^[A-Za-z]{3}$/;
+                $v = uc($v);
+            }
         }
         $v = '' unless defined $v;
         $values{$k} = $v;
@@ -202,7 +221,14 @@ sub list_packages {
     $filter{aicat_prompt_batch_id} = $c->param('aicat_prompt_batch_id') if $c->param('aicat_prompt_batch_id');
     $filter{status} = $c->param('status') if $c->param('status');
     $filter{job_id} = $c->param('job_id') if $c->param('job_id');
-    return $c->render( status => 200, openapi => Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_packages( \%filter ) );
+    my $packages = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_packages( \%filter );
+    my @ids = map { $_->{aicat_prompt_package_id} } @$packages;
+    my $summaries = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::usage_summaries_for_packages( \@ids );
+    for my $p (@$packages) {
+        $p->{ai_usage} = $summaries->{ $p->{aicat_prompt_package_id} }
+            // { calls => 0, total_cost => 0, currency => undef, prompt_tokens => 0, completion_tokens => 0, total_tokens => 0 };
+    }
+    return $c->render( status => 200, openapi => $packages );
 }
 
 sub get_package {
@@ -211,6 +237,11 @@ sub get_package {
     return $c->render( status => 404, openapi => { error => 'Package not found' } ) unless $pkg;
     $pkg->{images} = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_images( $pkg->{aicat_prompt_package_id} );
     $pkg->{report} = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::latest_report_for_package( $pkg->{aicat_prompt_package_id} );
+    $pkg->{ai_usage}  = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::usage_summary_for_package( $pkg->{aicat_prompt_package_id} );
+    $pkg->{ai_usages} = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_package_usages( $pkg->{aicat_prompt_package_id} );
+    if ( $pkg->{aicat_prompt_batch_id} ) {
+        $pkg->{batch_ai_usage} = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::usage_summary_for_batch( $pkg->{aicat_prompt_batch_id} );
+    }
     return $c->render( status => 200, openapi => $pkg );
 }
 

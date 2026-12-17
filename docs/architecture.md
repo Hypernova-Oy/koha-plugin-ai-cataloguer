@@ -6,8 +6,10 @@
   (`aicat_prompts`, `aicat_prompt_batches`, `aicat_prompt_packages`,
   `aicat_images`, `aicat_reports`). No `Koha::Object` subclasses are used.
 - **Service** — business logic shared by REST and CLI:
-  `ImageResizer` (GD downscale), `AIClient` (OpenAI-compatible HTTP),
-  `Cataloguer` (prompt build + response parse + reservoir stage/commit).
+  `ImageResizer` (GD downscale), `AIClient` (OpenAI-compatible HTTP, usage
+  and provider cost extraction, balance currency lookup), `Usage` (token
+  normalisation, pricing/currency resolution, cost allocation), `Cataloguer`
+  (prompt build + response parse + reservoir stage/commit).
   Batch create/commit orchestration is in the REST controller and CLI
   (`_commit_batch`); there is no separate `BatchService` class.
 - **Transport** — thin REST controllers (`x-mojo-to` targets), the CLI script,
@@ -24,9 +26,15 @@
 - `Install.pm` — DDL, authorised-value seeding, permission seeding, method
   registration, uninstall cleanup.
 - `AIClient.pm` — `chat/completions` POST; configurable base URL/model/key;
-  sends text + `image_url` (base64 data URI) parts.
-- `Cataloguer.pm` — resolves prompt placeholders, calls `AIClient`, splits the
-  batch response, stages MARCXML into the reservoir, stores reports.
+  sends text + `image_url` (base64 data URI) parts; returns content, token
+  usage, provider cost/currency and metadata; can query `/user/balance` for the
+  provider currency.
+- `Usage.pm` — records each AI call's tokens/cost/currency, computes costs from
+  built-in/configured token prices when the provider does not expose cost, and
+  allocates call cost/tokens to the packages in the call.
+- `Cataloguer.pm` — resolves prompt placeholders, calls `AIClient`, records
+  usage, splits the batch response, stages MARCXML into the reservoir, stores
+  reports.
 - `Task.pm` — `Koha::BackgroundJob` subclass (`plugin_aicataloguer_ai_catalogue`).
 - `ImageResizer.pm` — GD-based downscale to the configured max dimensions.
 - `scripts/aicataloguer` — CLI (`Koha::Script`).
@@ -44,6 +52,8 @@ Beyond the original package/batch/report endpoints, the SPA uses:
 - `POST /itemtypes/resync` — refresh `AICat-itemtypes` from Koha itemtypes.
 - `GET/POST /prompts`, `DELETE /prompts/{code}` — manage prompt templates.
 - `PUT /prompt-packages/{id}` — edit package metadata.
+- Usage/cost summaries and per-AI-call breakdowns are attached to batch and
+  package responses (`ai_usage`, `ai_usages`, `batch_ai_usage`).
 
 ## Use cases
 

@@ -19,6 +19,9 @@ plan.
   reservoir, view the MARC card, import it into the catalogue, or retry.
 - Prompt template management in the GUI (`aicat_prompts`).
 - AI configuration and itemtype resync in the GUI.
+- AI usage cost analytics: per-AI-call (batch) cost/token breakdown and totals
+  per complete batch and per package (allocated share), with provider-reported
+  cost or computed pricing in the API/Koha currency.
 - Bulk feeding via a background job and a CLI script.
 
 ## Configuration
@@ -30,6 +33,9 @@ Open the plugin's **Configure AI** page (or use the CLI) to set:
 - AI model (e.g. `pixtral-12b-2409`, `deepseek-v4-flash`)
 - AI cataloguing batch size (default 10)
 - Max image width/height (default 640x480)
+- Optional AI cost currency (3-letter code) and per-1M-token price overrides
+  (cache hit, cache miss, output); built-in published DeepSeek pricing is used
+  when prices are not overridden.
 
 ## CLI
 
@@ -38,7 +44,7 @@ Open the plugin's **Configure AI** page (or use the CLI) to set:
     ... batch-commit --batch-id N
     ... status [--batch-id N]
     ... config get
-    ... config set --ai-base-url URL --ai-model MODEL ...
+    ... config set --ai-base-url URL --ai-model MODEL --ai-cost-currency USD ...
 
 A manifest is a JSON array of package objects:
 

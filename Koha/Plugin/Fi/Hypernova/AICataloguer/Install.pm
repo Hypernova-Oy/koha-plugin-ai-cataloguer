@@ -92,7 +92,7 @@ sub uninstall {
     eval {
         my $dbh = C4::Context->dbh;
 
-        for my $t (qw( aicat_reports aicat_images aicat_prompt_packages aicat_prompt_batches aicat_prompts )) {
+        for my $t (qw( aicat_ai_usage_packages aicat_ai_usages aicat_reports aicat_images aicat_prompt_packages aicat_prompt_batches aicat_prompts )) {
             my $table = $self->get_qualified_table_name($t);
             $dbh->do("DROP TABLE IF EXISTS $table");
         }
@@ -121,6 +121,8 @@ sub _create_tables {
     my $packages = $self->get_qualified_table_name('aicat_prompt_packages');
     my $images   = $self->get_qualified_table_name('aicat_images');
     my $reports  = $self->get_qualified_table_name('aicat_reports');
+    my $usages   = $self->get_qualified_table_name('aicat_ai_usages');
+    my $usage_packages = $self->get_qualified_table_name('aicat_ai_usage_packages');
 
     $dbh->do(qq{
 CREATE TABLE IF NOT EXISTS `$prompts` (
@@ -213,6 +215,53 @@ CREATE TABLE IF NOT EXISTS `$reports` (
     unless ( _column_exists( $dbh, $reports, 'warnings' ) ) {
         $dbh->do("ALTER TABLE `$reports` ADD COLUMN `warnings` text NULL AFTER `ai_notes`");
     }
+
+    $dbh->do(qq{
+CREATE TABLE IF NOT EXISTS `$usages` (
+  `aicat_ai_usage_id` int(11) NOT NULL AUTO_INCREMENT,
+  `aicat_prompt_batch_id` int(11) DEFAULT NULL,
+  `job_id` int(11) DEFAULT NULL,
+  `model` varchar(120) DEFAULT NULL,
+  `response_id` varchar(200) DEFAULT NULL,
+  `package_count` int(11) NOT NULL DEFAULT 0,
+  `prompt_tokens` int(11) NOT NULL DEFAULT 0,
+  `completion_tokens` int(11) NOT NULL DEFAULT 0,
+  `total_tokens` int(11) NOT NULL DEFAULT 0,
+  `cached_tokens` int(11) NOT NULL DEFAULT 0,
+  `cache_miss_tokens` int(11) NOT NULL DEFAULT 0,
+  `reasoning_tokens` int(11) NOT NULL DEFAULT 0,
+  `cost` decimal(20,10) DEFAULT NULL,
+  `currency` varchar(10) DEFAULT NULL,
+  `cost_source` varchar(32) DEFAULT NULL,
+  `raw_usage` longtext,
+  `created_on` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`aicat_ai_usage_id`),
+  KEY `batch_id` (`aicat_prompt_batch_id`),
+  KEY `job_id` (`job_id`),
+  CONSTRAINT `fk_usage_batch` FOREIGN KEY (`aicat_prompt_batch_id`)
+    REFERENCES `$batches` (`aicat_prompt_batch_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    });
+
+    $dbh->do(qq{
+CREATE TABLE IF NOT EXISTS `$usage_packages` (
+  `aicat_ai_usage_package_id` int(11) NOT NULL AUTO_INCREMENT,
+  `aicat_ai_usage_id` int(11) NOT NULL,
+  `aicat_prompt_package_id` int(11) NOT NULL,
+  `allocated_cost` decimal(20,10) DEFAULT NULL,
+  `allocated_prompt_tokens` int(11) NOT NULL DEFAULT 0,
+  `allocated_completion_tokens` int(11) NOT NULL DEFAULT 0,
+  `allocated_total_tokens` int(11) NOT NULL DEFAULT 0,
+  `created_on` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`aicat_ai_usage_package_id`),
+  KEY `usage_id` (`aicat_ai_usage_id`),
+  KEY `package_id` (`aicat_prompt_package_id`),
+  CONSTRAINT `fk_usage_package_usage` FOREIGN KEY (`aicat_ai_usage_id`)
+    REFERENCES `$usages` (`aicat_ai_usage_id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_usage_package_package` FOREIGN KEY (`aicat_prompt_package_id`)
+    REFERENCES `$packages` (`aicat_prompt_package_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    });
 }
 
 sub _seed_prompts {

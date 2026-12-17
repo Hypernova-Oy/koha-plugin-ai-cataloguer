@@ -52,3 +52,15 @@ export function partLabel(meta, value) {
   const found = (meta?.parts || []).find((p) => p.value === value || p.label === value)
   return found ? found.label : value
 }
+
+export function formatCost(amount, currency) {
+  if (amount === null || amount === undefined || amount === '') return 'n/a'
+  const n = Number(amount)
+  if (!Number.isFinite(n)) return 'n/a'
+  const digits = n !== 0 && Math.abs(n) < 0.000001 ? 8 : 6
+  return `${n.toFixed(digits)}${currency ? ' ' + currency : ''}`
+}
+
+export function formatTokens(n) {
+  return Number(n || 0).toLocaleString()
+}

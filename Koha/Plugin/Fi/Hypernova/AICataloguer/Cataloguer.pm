@@ -13,6 +13,8 @@ use C4::ImportBatch qw(AddImportBatch AddBiblioToBatch BatchCommitRecords);
 use Koha::Plugin::Fi::Hypernova::AICataloguer::Config;
 use Koha::Plugin::Fi::Hypernova::AICataloguer::Store;
 use Koha::Plugin::Fi::Hypernova::AICataloguer::AIClient;
+use Koha::Plugin::Fi::Hypernova::AICataloguer::Usage;
+use Koha::Logger;
 
 =head2 catalogue_package
 
@@ -46,7 +48,7 @@ sub catalogue_packages {
     }
 
     my $messages = $class->build_messages( \@packages );
-    my $content  = Koha::Plugin::Fi::Hypernova::AICataloguer::AIClient->catalogue(
+    my $ai_result = Koha::Plugin::Fi::Hypernova::AICataloguer::AIClient->catalogue(
         {
             base_url => $config->{ai_base_url},
             api_key  => $config->{ai_api_key},
@@ -54,6 +56,39 @@ sub catalogue_packages {
             messages => $messages,
         }
     );
+
+    my ( $content, $ai_response );
+    if ( ref($ai_result) eq 'HASH' ) {
+        $content     = $ai_result->{content};
+        $ai_response = $ai_result;
+    }
+    else {
+        $content = $ai_result;
+    }
+
+    if ($ai_response) {
+        my $batch_id = $packages[0]{aicat_prompt_batch_id};
+        my $batch    = $batch_id ? Koha::Plugin::Fi::Hypernova::AICataloguer::Store::get_batch($batch_id) : undef;
+        eval {
+            Koha::Plugin::Fi::Hypernova::AICataloguer::Usage->record_ai_call(
+                {
+                    response => $ai_response,
+                    packages => \@packages,
+                    model    => $config->{ai_model},
+                    config   => $config,
+                    base_url => $config->{ai_base_url},
+                    api_key  => $config->{ai_api_key},
+                    batch_id => $batch_id,
+                    job_id   => $batch ? $batch->{job_id} : undef,
+                }
+            );
+            1;
+        } or do {
+            my $err = $@ || 'unknown error';
+            chomp $err;
+            Koha::Logger->get->warn("Failed to record AI usage: $err");
+        };
+    }
 
     my $sections = $class->split_sections( $content, scalar @packages );
 

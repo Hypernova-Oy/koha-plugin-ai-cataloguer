@@ -1,6 +1,6 @@
 <script setup>
 import { inject, onMounted, onUnmounted, ref, watch } from 'vue'
-import { api } from '../api'
+import { api, formatCost, formatTokens } from '../api'
 
 const props = defineProps({ batchFilter: { type: String, default: '' } })
 const emit = defineEmits(['view'])
@@ -66,17 +66,19 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 
     <table class="aicat-table">
       <thead>
-        <tr><th>ID</th><th>Item type</th><th>Status</th><th>Batch</th><th>Description</th><th>Created</th><th></th></tr>
+        <tr><th>ID</th><th>Item type</th><th>Status</th><th>Batch</th><th>Description</th><th>AI cost</th><th>Tokens</th><th>Created</th><th></th></tr>
       </thead>
       <tbody>
-        <tr v-if="loading && !packages.length"><td colspan="7">Loading…</td></tr>
-        <tr v-else-if="!packages.length"><td colspan="7">No prompt packages found.</td></tr>
+        <tr v-if="loading && !packages.length"><td colspan="9">Loading…</td></tr>
+        <tr v-else-if="!packages.length"><td colspan="9">No prompt packages found.</td></tr>
         <tr v-for="p in packages" :key="p.aicat_prompt_package_id">
           <td>{{ p.aicat_prompt_package_id }}</td>
           <td>{{ p.itemtype || '' }}</td>
           <td><span class="badge" :class="p.status">{{ p.status }}</span></td>
           <td>{{ p.aicat_prompt_batch_id || '' }}</td>
           <td>{{ p.description || '' }}</td>
+          <td>{{ p.ai_usage && p.ai_usage.calls ? formatCost(p.ai_usage.total_cost, p.ai_usage.currency) : '—' }}</td>
+          <td>{{ p.ai_usage && p.ai_usage.calls ? formatTokens(p.ai_usage.total_tokens) : '—' }}</td>
           <td>{{ p.created_on || '' }}</td>
           <td><button type="button" class="btn btn-default btn-xs" @click="emit('view', p.aicat_prompt_package_id)">View</button></td>
         </tr>

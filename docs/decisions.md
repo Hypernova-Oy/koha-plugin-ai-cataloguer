@@ -126,7 +126,30 @@ batch/job view, prompts, and AI configuration.
 - Import: `C4::ImportBatch::BatchCommitRecords`.
 - Card view: `catalogue/showmarc.pl?importid=...&viewas=card`.
 
+## D16. AI usage and cost analytics
+
+- Every successful AI HTTP call records token usage (prompt, completion, total,
+  cache-hit/miss, reasoning) and any provider-exposed cost/currency in
+  `aicat_ai_usages`; per-package allocations are stored in
+  `aicat_ai_usage_packages`.
+- Cost source: provider-reported cost when present (`usage.cost`,
+  `meta.usage.usd_spent`, etc.); otherwise computed from token counts using
+  built-in published DeepSeek pricing (peak/off-peak) or configured per-token
+  price overrides.
+- Currency: use the currency exposed by the API calls (provider response or
+  `/user/balance`); if multiple currencies are exposed choose Koha's base
+  currency; explicit `ai_cost_currency` overrides; fallback is Koha's base
+  currency (`SELECT currency FROM currency WHERE rate = 1`). Convert between
+  pricing and target currency with Koha's currency rates when available.
+- A single AI call is the worker's AI batch (up to `ai_batch_size` packages) and
+  shows its own cost; a complete PromptBatch total is the sum of its calls. For
+  bundled calls, cost/tokens are split evenly across the packages in that call
+  (exact when one package per call).
+
 ## Risks
 
 - LLM output parsing (D11) is experimental; covered by fixture-based unit tests
   and one real response sample is desirable to lock the parser.
+- Provider prices and currencies change; cost analytics records raw usage and
+  supports per-token price/currency overrides so rates can be corrected without
+  code changes.

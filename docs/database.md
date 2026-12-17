@@ -72,6 +72,46 @@ All tables use the plugin-qualified prefix
 | status                 | varchar(32)| draft/imported           |
 | created_on             | datetime   |                          |
 
+## aicat_ai_usages
+
+One row per AI HTTP `chat/completions` call (per worker AI batch).
+
+| column                | type         | notes                                         |
+|-----------------------|--------------|-----------------------------------------------|
+| aicat_ai_usage_id     | int(11)      | PK AUTO_INCREMENT                             |
+| aicat_prompt_batch_id | int(11)      | FK batch (nullable)                           |
+| job_id                | int(11)      | background job id                             |
+| model                 | varchar(120) | model reported by API / configured            |
+| response_id           | varchar(200) | provider response id                          |
+| package_count         | int(11)      | packages included in the call                 |
+| prompt_tokens         | int(11)      |                                               |
+| completion_tokens     | int(11)      |                                               |
+| total_tokens          | int(11)      |                                               |
+| cached_tokens         | int(11)      | cache-hit input tokens                        |
+| cache_miss_tokens     | int(11)      | cache-miss input tokens                       |
+| reasoning_tokens      | int(11)      | reasoning output tokens                       |
+| cost                  | decimal(20,10) | nullable if unknown                         |
+| currency              | varchar(10)  | ISO code resolved for this call               |
+| cost_source           | varchar(32)  | `api` (response), `pricing` (computed), `unknown` |
+| raw_usage             | longtext     | raw usage/meta JSON for audit                 |
+| created_on            | datetime     |                                               |
+
+## aicat_ai_usage_packages
+
+Allocation of each AI call's cost/tokens to the PromptPackages in that call
+(equal split; single-package calls are exact).
+
+| column                       | type         | notes                              |
+|------------------------------|--------------|------------------------------------|
+| aicat_ai_usage_package_id    | int(11)      | PK AUTO_INCREMENT                  |
+| aicat_ai_usage_id            | int(11)      | FK usage (cascade)                 |
+| aicat_prompt_package_id      | int(11)      | FK package (cascade)               |
+| allocated_cost               | decimal(20,10) | nullable                         |
+| allocated_prompt_tokens      | int(11)      |                                    |
+| allocated_completion_tokens  | int(11)      |                                    |
+| allocated_total_tokens       | int(11)      |                                    |
+| created_on                   | datetime     |                                    |
+
 ## Authorised values (seeded on install)
 
 - `AICat-itemtypes` — from `itemtypes` (itemtype -> authorised_value,

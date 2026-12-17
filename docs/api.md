@@ -8,8 +8,11 @@ Static assets: `/api/v1/contrib/aicataloguer/static/...`.
 ### Prompt batches
 
 - `POST   /prompt-batches` — create open batch (body: optional defaults).
-- `GET    /prompt-batches` — list.
-- `GET    /prompt-batches/{id}` — get.
+- `GET    /prompt-batches` — list; each batch includes `ai_usage` totals (cost,
+  currency, calls, tokens).
+- `GET    /prompt-batches/{id}` — get; includes `ai_usage` totals and
+  `ai_usages` per-AI-call breakdown (tokens, cost, currency, cost_source,
+  package_count).
 - `POST   /prompt-batches/{id}/packages` — bulk append packages + images.
 - `POST   /prompt-batches/{id}/commit` — create/enqueue the background job.
 
@@ -18,8 +21,9 @@ Static assets: `/api/v1/contrib/aicataloguer/static/...`.
 - `POST   /prompt-packages` — create a single package + images; auto-creates a
   one-package batch and enqueues its job (GUI path).
 - `GET    /prompt-packages` — list (filters: `aicat_prompt_batch_id`, `job_id`,
-  `status`).
-- `GET    /prompt-packages/{id}` — get (with images + latest report).
+  `status`); each package includes allocated `ai_usage` totals.
+- `GET    /prompt-packages/{id}` — get (with images, latest report, allocated
+  `ai_usage`, `ai_usages` breakdown and `batch_ai_usage` complete batch total).
 - `PUT    /prompt-packages/{id}` — update package metadata (`description`,
   `itemtype`, `marc_format`, `marc_encoding`, `prompt_code`, `prompt`).
 - `POST   /prompt-packages/{id}/retry` — re-run AI for this package.
@@ -39,8 +43,10 @@ Static assets: `/api/v1/contrib/aicataloguer/static/...`.
 
 - `GET    /config` — get AI configuration (defaults applied).
 - `PUT    /config` — update one or more of `ai_base_url`, `ai_api_key`,
-  `ai_model`, `ai_batch_size`, `ai_image_max_width`, `ai_image_max_height`;
-  numeric limits must be positive integers.
+  `ai_model`, `ai_batch_size`, `ai_image_max_width`, `ai_image_max_height`,
+  `ai_cost_currency`, `ai_price_cache_hit`, `ai_price_cache_miss`,
+  `ai_price_output`; numeric limits must be positive integers, prices are per
+  1M tokens, and currency is an optional 3-letter code.
 - `GET    /meta` — itemtypes and parts authorised values, prompts, default MARC
   flavour/serialization, default prompt code.
 - `POST   /itemtypes/resync` — re-sync `AICat-itemtypes` from Koha's itemtypes.
@@ -67,6 +73,30 @@ Served via `static_routes` using Koha's `Koha::REST::V1::Static#get`.
 - Importing a report twice returns `409`; an import failure returns `400`.
 - Image results are scoped to the `{package_id}` in the URL (an image id from a
   different package is treated as not found).
+
+## AI usage & cost accounting
+
+Each successful AI request is recorded in `aicat_ai_usages` with token counts
+(prompt, completion, total, cache hit/miss, reasoning), provider-reported cost
+when available, currency, and `cost_source`:
+
+- `api` — provider response exposed a cost (supports `usage.cost`,
+  `usage.total_cost`, `meta.usage.usd_spent`, etc.); its currency is used.
+- `pricing` — cost computed from token counts using configured per-1M-token
+  prices or built-in published pricing for known DeepSeek models (peak/off-peak
+  rates included).
+- `unknown` — tokens recorded, no cost available.
+
+Currency resolution: explicit `ai_cost_currency` config; otherwise the provider
+balance endpoint (`GET /user/balance`) currency/currencies, choosing Koha's base
+currency when the API exposes multiple; otherwise Koha's base currency
+(`SELECT currency FROM currency WHERE rate = 1`). If pricing currency differs
+from the target currency, Koha's `currency` exchange rates are used when
+available.
+
+Costs and tokens of multi-package AI calls are split evenly across the packages
+in that call (`aicat_ai_usage_packages`); a complete PromptBatch total is the
+sum of its AI calls.
 
 ## Permission mapping (`x-koha-authorization`)
 

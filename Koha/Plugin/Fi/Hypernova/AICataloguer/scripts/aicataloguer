@@ -47,6 +47,10 @@ GetOptions(
     'ai-model=s',
     'ai-image-max-width=i',
     'ai-image-max-height=i',
+    'ai-cost-currency=s',
+    'ai-price-cache-hit=s',
+    'ai-price-cache-miss=s',
+    'ai-price-output=s',
     'marc-format=s',
     'marc-encoding=s',
     'prompt-code=s',
@@ -70,6 +74,8 @@ Commands:
   config       get
   config       set [--ai-base-url X] [--ai-api-key K] [--ai-model M]
                    [--ai-batch-size N] [--ai-image-max-width W] [--ai-image-max-height H]
+                   [--ai-cost-currency CUR] [--ai-price-cache-hit P]
+                   [--ai-price-cache-miss P] [--ai-price-output P]
 
 USAGE
     exit 0;
@@ -92,6 +98,10 @@ sub cmd_config {
         'ai-batch-size'       => 'ai_batch_size',
         'ai-image-max-width'  => 'ai_image_max_width',
         'ai-image-max-height' => 'ai_image_max_height',
+        'ai-cost-currency'    => 'ai_cost_currency',
+        'ai-price-cache-hit'  => 'ai_price_cache_hit',
+        'ai-price-cache-miss' => 'ai_price_cache_miss',
+        'ai-price-output'     => 'ai_price_output',
     );
 
     if ( $sub eq 'get' ) {

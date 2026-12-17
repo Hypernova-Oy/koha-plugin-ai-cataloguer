@@ -305,6 +305,156 @@ sub update_report {
 }
 
 
+# --- AI usage / cost analytics --------------------------------------------
+
+sub create_ai_usage {
+    my ($fields) = @_;
+    my $dbh = dbh;
+    my $sth = $dbh->prepare(
+        'INSERT INTO ' . _table('aicat_ai_usages') .
+        ' (aicat_prompt_batch_id, job_id, model, response_id, package_count,
+           prompt_tokens, completion_tokens, total_tokens, cached_tokens,
+           cache_miss_tokens, reasoning_tokens, cost, currency, cost_source,
+           raw_usage, created_on)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())'
+    );
+    $sth->execute(
+        $fields->{aicat_prompt_batch_id},
+        $fields->{job_id},
+        $fields->{model},
+        $fields->{response_id},
+        $fields->{package_count} // 0,
+        $fields->{prompt_tokens} // 0,
+        $fields->{completion_tokens} // 0,
+        $fields->{total_tokens} // 0,
+        $fields->{cached_tokens} // 0,
+        $fields->{cache_miss_tokens} // 0,
+        $fields->{reasoning_tokens} // 0,
+        $fields->{cost},
+        $fields->{currency},
+        $fields->{cost_source},
+        $fields->{raw_usage},
+    );
+    return $dbh->{'mysql_insertid'};
+}
+
+sub create_ai_usage_package {
+    my ($fields) = @_;
+    my $dbh = dbh;
+    my $sth = $dbh->prepare(
+        'INSERT INTO ' . _table('aicat_ai_usage_packages') .
+        ' (aicat_ai_usage_id, aicat_prompt_package_id, allocated_cost,
+           allocated_prompt_tokens, allocated_completion_tokens,
+           allocated_total_tokens, created_on)
+         VALUES (?,?,?,?,?,?,NOW())'
+    );
+    $sth->execute(
+        $fields->{aicat_ai_usage_id},
+        $fields->{aicat_prompt_package_id},
+        $fields->{allocated_cost},
+        $fields->{allocated_prompt_tokens} // 0,
+        $fields->{allocated_completion_tokens} // 0,
+        $fields->{allocated_total_tokens} // 0,
+    );
+    return $dbh->{'mysql_insertid'};
+}
+
+sub list_ai_usages_for_batch {
+    my ($batch_id) = @_;
+    return dbh->selectall_arrayref(
+        'SELECT * FROM ' . _table('aicat_ai_usages') . ' WHERE aicat_prompt_batch_id = ? ORDER BY aicat_ai_usage_id',
+        { Slice => {} }, $batch_id
+    );
+}
+
+sub list_package_usages {
+    my ($package_id) = @_;
+    return dbh->selectall_arrayref(
+        'SELECT u.*, up.allocated_cost, up.allocated_prompt_tokens,
+                up.allocated_completion_tokens, up.allocated_total_tokens
+         FROM ' . _table('aicat_ai_usage_packages') . ' up
+         JOIN ' . _table('aicat_ai_usages') . ' u ON u.aicat_ai_usage_id = up.aicat_ai_usage_id
+         WHERE up.aicat_prompt_package_id = ?
+         ORDER BY u.aicat_ai_usage_id',
+        { Slice => {} }, $package_id
+    );
+}
+
+sub usage_summary_for_batch {
+    my ($batch_id) = @_;
+    my $rows = dbh->selectall_arrayref(
+        'SELECT currency, COUNT(*) AS calls, COALESCE(SUM(cost),0) AS total_cost,
+                COALESCE(SUM(prompt_tokens),0) AS prompt_tokens,
+                COALESCE(SUM(completion_tokens),0) AS completion_tokens,
+                COALESCE(SUM(total_tokens),0) AS total_tokens
+         FROM ' . _table('aicat_ai_usages') . '
+         WHERE aicat_prompt_batch_id = ?
+         GROUP BY currency
+         ORDER BY calls DESC, currency',
+        { Slice => {} }, $batch_id
+    );
+    return _merge_usage_rows($rows);
+}
+
+sub usage_summary_for_package {
+    my ($package_id) = @_;
+    my $rows = dbh->selectall_arrayref(
+        'SELECT u.currency, COUNT(*) AS calls, COALESCE(SUM(up.allocated_cost),0) AS total_cost,
+                COALESCE(SUM(up.allocated_prompt_tokens),0) AS prompt_tokens,
+                COALESCE(SUM(up.allocated_completion_tokens),0) AS completion_tokens,
+                COALESCE(SUM(up.allocated_total_tokens),0) AS total_tokens
+         FROM ' . _table('aicat_ai_usage_packages') . ' up
+         JOIN ' . _table('aicat_ai_usages') . ' u ON u.aicat_ai_usage_id = up.aicat_ai_usage_id
+         WHERE up.aicat_prompt_package_id = ?
+         GROUP BY u.currency
+         ORDER BY calls DESC, u.currency',
+        { Slice => {} }, $package_id
+    );
+    return _merge_usage_rows($rows);
+}
+
+sub usage_summaries_for_packages {
+    my ($package_ids) = @_;
+    return {} unless $package_ids && @$package_ids;
+    my $placeholders = join(',', ('?') x @$package_ids);
+    my $rows = dbh->selectall_arrayref(
+        'SELECT up.aicat_prompt_package_id AS package_id, u.currency, COUNT(*) AS calls,
+                COALESCE(SUM(up.allocated_cost),0) AS total_cost,
+                COALESCE(SUM(up.allocated_prompt_tokens),0) AS prompt_tokens,
+                COALESCE(SUM(up.allocated_completion_tokens),0) AS completion_tokens,
+                COALESCE(SUM(up.allocated_total_tokens),0) AS total_tokens
+         FROM ' . _table('aicat_ai_usage_packages') . ' up
+         JOIN ' . _table('aicat_ai_usages') . ' u ON u.aicat_ai_usage_id = up.aicat_ai_usage_id
+         WHERE up.aicat_prompt_package_id IN (' . $placeholders . ')
+         GROUP BY up.aicat_prompt_package_id, u.currency',
+        { Slice => {} }, @$package_ids
+    );
+    my %by_pkg;
+    for my $row (@$rows) {
+        push @{ $by_pkg{ $row->{package_id} } }, $row;
+    }
+    return { map { $_ => _merge_usage_rows( $by_pkg{$_} ) } keys %by_pkg };
+}
+
+sub _merge_usage_rows {
+    my ($rows) = @_;
+    if ( !$rows || !@$rows ) {
+        return { calls => 0, total_cost => 0, currency => undef, prompt_tokens => 0, completion_tokens => 0, total_tokens => 0 };
+    }
+    my %summary = (
+        calls => 0, total_cost => 0, currency => $rows->[0]{currency},
+        prompt_tokens => 0, completion_tokens => 0, total_tokens => 0,
+    );
+    for my $row (@$rows) {
+        $summary{calls}             += $row->{calls}             // 0;
+        $summary{total_cost}        += $row->{total_cost}        // 0;
+        $summary{prompt_tokens}     += $row->{prompt_tokens}     // 0;
+        $summary{completion_tokens} += $row->{completion_tokens} // 0;
+        $summary{total_tokens}      += $row->{total_tokens}      // 0;
+    }
+    return \%summary;
+}
+
 sub commit_batch {
     my ( $batch_id, $job_id ) = @_;
     dbh->do(

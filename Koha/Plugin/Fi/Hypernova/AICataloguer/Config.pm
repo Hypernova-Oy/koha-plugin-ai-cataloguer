@@ -9,12 +9,16 @@ use C4::Context;
 use constant PLUGIN_CLASS => 'Koha::Plugin::Fi::Hypernova::AICataloguer';
 
 our %DEFAULTS = (
-    ai_base_url        => '',
-    ai_api_key         => '',
-    ai_model           => '',
-    ai_batch_size      => 10,
-    ai_image_max_width => 640,
+    ai_base_url         => '',
+    ai_api_key          => '',
+    ai_model            => '',
+    ai_batch_size       => 10,
+    ai_image_max_width  => 640,
     ai_image_max_height => 480,
+    ai_cost_currency    => '',
+    ai_price_cache_hit  => '',
+    ai_price_cache_miss => '',
+    ai_price_output     => '',
 );
 
 =head2 get
@@ -42,6 +46,25 @@ sub get {
     }
 
     return \%cfg;
+}
+
+=head2 base_currency
+
+Return Koha's base currency (the currency row whose rate is 1).
+
+=cut
+
+sub base_currency {
+    my ($class) = @_;
+
+    my $dbh    = C4::Context->dbh;
+    my $currency;
+    eval {
+        ($currency) = $dbh->selectrow_array(
+            'SELECT currency FROM currency WHERE rate = 1 LIMIT 1'
+        );
+    };
+    return $currency || 'USD';
 }
 
 =head2 set
