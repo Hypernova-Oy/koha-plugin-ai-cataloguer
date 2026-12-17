@@ -179,6 +179,10 @@ subtest 'Cataloguer records call usage and allocates to packages' => sub {
     my $summaries = Store::usage_summaries_for_packages( [ $pkg1, $pkg2 ] );
     is( $summaries->{$pkg1}{total_tokens}, 600, 'list summary for pkg1' );
     is( $summaries->{$pkg2}{total_tokens}, 600, 'list summary for pkg2' );
+
+    my $batch_summaries = Store::usage_summaries_for_batches( [$batch_id] );
+    is( $batch_summaries->{$batch_id}{calls}, 1, 'batched summary call count' );
+    is( $batch_summaries->{$batch_id}{total_tokens}, 1200, 'batched summary tokens' );
 };
 
 subtest 'Provider-reported cost is used directly' => sub {
@@ -248,6 +252,13 @@ subtest 'REST endpoints expose usage summaries and breakdowns' => sub {
 
     $t->get_ok("$base/prompt-packages?aicat_prompt_batch_id=$batch_id")->status_is(200);
     is( 0 + $t->tx->res->json->[0]{ai_usage}{total_cost}, 0.5, 'package list includes usage summary' );
+
+    my $pkg2 = _create_package( $batch_id, 'second page book' );
+    $t->get_ok("$base/prompt-packages?aicat_prompt_batch_id=$batch_id&limit=1&offset=0")->status_is(200);
+    is( scalar @{ $t->tx->res->json }, 1, 'limit=1 returns one package' );
+    is( $t->tx->res->json->[0]{aicat_prompt_package_id}, $pkg2, 'offset=0 returns newest package' );
+    $t->get_ok("$base/prompt-packages?aicat_prompt_batch_id=$batch_id&limit=1&offset=1")->status_is(200);
+    is( $t->tx->res->json->[0]{aicat_prompt_package_id}, $pkg_id, 'offset=1 returns the older package' );
 
     $t->get_ok("$base/prompt-batches")->status_is(200);
 };

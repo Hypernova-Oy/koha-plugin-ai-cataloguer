@@ -56,6 +56,10 @@ Placeholder substitution uses `<<PLACEHOLDER>>`:
 `<<AICat-itemtype>>`, `<<MARC-format>>`, `<<MARC-encoding>>`, `<<description>>`,
 `<<image-parts>>`. Unknown placeholders are left verbatim (with a warning). The
 resolved prompt text is stored on the PromptPackage for reproducibility.
+`<<image-parts>>` lists images in order as numbered part/filename entries to
+help the AI combine OCR across multiple images. The built-in DEFAULT prompt is
+upgraded on plugin upgrade only if it still matches the previous built-in text
+(user-customised prompts are left untouched).
 
 ## D7. Authorised values
 

@@ -112,6 +112,10 @@ Allocation of each AI call's cost/tokens to the PromptPackages in that call
 | allocated_total_tokens       | int(11)      |                                    |
 | created_on                   | datetime     |                                    |
 
+Indexes include `aicat_prompt_packages(batch_id, status)` to keep worker
+chunk selection fast with large batches. Images are stored as downscaled
+`LONGBLOB`s; list endpoints never select image data.
+
 ## Authorised values (seeded on install)
 
 - `AICat-itemtypes` — from `itemtypes` (itemtype -> authorised_value,

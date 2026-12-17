@@ -36,7 +36,8 @@
   usage, splits the batch response, stages MARCXML into the reservoir, stores
   reports.
 - `Task.pm` — `Koha::BackgroundJob` subclass (`plugin_aicataloguer_ai_catalogue`).
-- `ImageResizer.pm` — GD-based downscale to the configured max dimensions.
+- `ImageResizer.pm` — GD-based downscale to the configured max dimensions;
+  validates declared MIME against image magic bytes.
 - `scripts/aicataloguer` — CLI (`Koha::Script`).
 - `src/` — Vue 3 + Vite SPA source (`App.vue`, views, API client, styles).
   `npm run build` emits `index.html`, `manifest.json` and `assets/` into the
@@ -72,7 +73,7 @@ Beyond the original package/batch/report endpoints, the SPA uses:
    Batches -> View packages), package details, MARC card / notes and offers
    Import/Retry/Delete.
 
-### CLI — bulk PromptPackages
+### CLI — bulk PromptPackages (large collections / server image files)
 
 1. `batch-create` -> new `PromptBatch` (status `open`).
 2. `batch-add` (repeated, chunked by the caller) -> append packages + images.
@@ -81,6 +82,13 @@ Beyond the original package/batch/report endpoints, the SPA uses:
 4. Worker processes packages in AI batches of `ai_batch_size`, checkpointing
    progress per batch. Results appear in the PromptPackage CRUD view, filterable
    by batch/job.
+
+Packages added via REST or CLI are stored one image at a time after resizing,
+so ingestion memory is bounded per image; failed package payloads are cleaned
+up. Worker chunk selection queries pending package ids with LIMIT using the
+`(batch_id, status)` index. The packages list endpoint/view is paginated
+(limit/offset, 100 per page). For thousands of server-side files prefer the CLI
+manifest route (file paths) and chunked `batch-add` calls.
 
 ## Background job flow
 

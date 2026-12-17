@@ -21,6 +21,30 @@ use Koha::Plugin::Fi::Hypernova::AICataloguer;
 
 my $dbh = C4::Context->dbh;
 
+# This test drops and recreates the plugin tables (install/uninstall lifecycle).
+# Refuse to wipe an existing, populated plugin database unless explicitly allowed.
+unless ( $ENV{KOHA_PLUGIN_ALLOW_DESTRUCTIVE_TESTS} ) {
+    my @related = (
+        'aicat_prompt_batches', 'aicat_prompt_packages',
+        'aicat_images', 'aicat_reports', 'aicat_ai_usages', 'aicat_ai_usage_packages'
+    );
+    my $existing_rows = 0;
+    for my $name (@related) {
+        my $table = "koha_plugin_fi_hypernova_aicataloguer_$name";
+        my $exists = $dbh->selectrow_array( "SHOW TABLES LIKE ?", undef, $table );
+        next unless $exists;
+        my $count = $dbh->selectrow_array("SELECT COUNT(*) FROM `$table`");
+        $existing_rows += $count // 0;
+    }
+    my $prompts_table = 'koha_plugin_fi_hypernova_aicataloguer_aicat_prompts';
+    if ( $dbh->selectrow_array( "SHOW TABLES LIKE ?", undef, $prompts_table ) ) {
+        my $custom_prompts = $dbh->selectrow_array("SELECT COUNT(*) FROM `$prompts_table` WHERE prompt_code <> 'DEFAULT'");
+        $existing_rows += $custom_prompts // 0;
+    }
+    plan skip_all => 'Refusing destructive install/uninstall test while plugin tables contain data; set KOHA_PLUGIN_ALLOW_DESTRUCTIVE_TESTS=1 to force'
+        if $existing_rows > 0;
+}
+
 # Snapshot the plugin's configuration (everything except the internal
 # __INSTALLED__/__INSTALLED_VERSION__ markers) so the lifecycle test does not
 # destroy a real AI configuration.
@@ -44,6 +68,16 @@ my ($prompt_count) = $dbh->selectrow_array(
 );
 ok( $prompt_count, 'default prompt seeded' );
 
+my ($default_prompt) = $dbh->selectrow_array(
+    'SELECT prompt FROM ' . $plugin->get_qualified_table_name('aicat_prompts') . " WHERE prompt_code = 'DEFAULT'"
+);
+like( $default_prompt, qr/OCR all supplied images/, 'tuned default prompt seeded' );
+
+my ($usage_table) = $dbh->selectrow_array(
+    "SHOW TABLES LIKE '" . $plugin->get_qualified_table_name('aicat_ai_usages') . "'"
+);
+ok( $usage_table, 'AI usage table exists' );
+
 my ($parts) = $dbh->selectrow_array(
     "SELECT COUNT(*) FROM authorised_values WHERE category = 'AICat-PoW-parts'"
 );
@@ -63,6 +97,21 @@ ok( $perm, 'aicat_read permission seeded' );
 $plugin->store_data( { '__INSTALLED_VERSION__' => '0.0.0' } );
 $plugin = Koha::Plugin::Fi::Hypernova::AICataloguer->new();
 is( $plugin->get_metadata->{version}, $plugin->retrieve_data('__INSTALLED_VERSION__'), 'plugin upgraded' );
+
+# Upgrade migrates the previous built-in prompt only if it was not customised.
+my $prompts_table = $plugin->get_qualified_table_name('aicat_prompts');
+$dbh->do(
+    "UPDATE `$prompts_table` SET prompt = ? WHERE prompt_code = 'DEFAULT'",
+    undef, $Koha::Plugin::Fi::Hypernova::AICataloguer::Install::PREVIOUS_DEFAULT_PROMPT
+);
+$plugin->upgrade();
+my ($migrated_prompt) = $dbh->selectrow_array("SELECT prompt FROM `$prompts_table` WHERE prompt_code = 'DEFAULT'");
+like( $migrated_prompt, qr/OCR all supplied images/, 'upgrade migrates previous default prompt' );
+
+$dbh->do( "UPDATE `$prompts_table` SET prompt = ? WHERE prompt_code = 'DEFAULT'", undef, 'my custom prompt' );
+$plugin->upgrade();
+my ($custom_prompt) = $dbh->selectrow_array("SELECT prompt FROM `$prompts_table` WHERE prompt_code = 'DEFAULT'");
+is( $custom_prompt, 'my custom prompt', 'upgrade leaves customised default prompt unchanged' );
 
 # Uninstall (test it), then restore config and leave the plugin installed.
 $plugin->uninstall();

@@ -148,11 +148,21 @@ sub cmd_batch_add {
 
     my $raw  = read_file( $opts{manifest} );
     my $list = JSON->new->utf8->decode($raw);
+    die "Manifest must contain a JSON array\n" unless ref($list) eq 'ARRAY';
 
     my $config = Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get;
     my @ids;
-    for my $pkg (@$list) {
-        push @ids, _create_package( $opts{'batch-id'}, $pkg, $config );
+    my $ok = eval {
+        for my $pkg (@$list) {
+            push @ids, _create_package( $opts{'batch-id'}, $pkg, $config );
+        }
+        1;
+    };
+    unless ($ok) {
+        my $err = $@ || 'Invalid manifest';
+        chomp $err;
+        Koha::Plugin::Fi::Hypernova::AICataloguer::Store::delete_package($_) for @ids;
+        die "$err\n";
     }
     print join( "\n", @ids ), "\n";
 }
@@ -209,30 +219,40 @@ sub _create_package {
         }
     );
 
-    my $order = 0;
-    for my $img ( @{ $pkg->{images} // [] } ) {
-        my $file = $img->{file};
-        next unless $file && -e $file;
-        my $binary = read_file( $file, binmode => ':raw' );
-        my $mime   = _mime_from_filename($file);
-        my $resized = Koha::Plugin::Fi::Hypernova::AICataloguer::ImageResizer->resize(
-            {
-                data       => $binary,
-                mime_type  => $mime,
-                max_width  => $config->{ai_image_max_width},
-                max_height => $config->{ai_image_max_height},
-            }
-        );
-        Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_image(
-            {
-                aicat_prompt_package_id => $package_id,
-                part                    => $img->{part},
-                mime_type               => $resized->{mime_type},
-                filename                => fileparse($file),
-                data                    => $resized->{data},
-                sort_order              => $order++,
-            }
-        );
+    my $ok = eval {
+        my $order = 0;
+        for my $img ( @{ $pkg->{images} // [] } ) {
+            die "Each image must be an object\n" unless ref($img) eq 'HASH';
+            my $file = $img->{file};
+            next unless $file && -e $file;
+            my $binary = read_file( $file, binmode => ':raw' );
+            my $mime   = _mime_from_filename($file);
+            my $resized = Koha::Plugin::Fi::Hypernova::AICataloguer::ImageResizer->resize(
+                {
+                    data       => $binary,
+                    mime_type  => $mime,
+                    max_width  => $config->{ai_image_max_width},
+                    max_height => $config->{ai_image_max_height},
+                }
+            );
+            Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_image(
+                {
+                    aicat_prompt_package_id => $package_id,
+                    part                    => $img->{part},
+                    mime_type               => $resized->{mime_type},
+                    filename                => fileparse($file),
+                    data                    => $resized->{data},
+                    sort_order              => $order++,
+                }
+            );
+        }
+        1;
+    };
+    unless ($ok) {
+        my $err = $@ || 'Invalid image';
+        chomp $err;
+        Koha::Plugin::Fi::Hypernova::AICataloguer::Store::delete_package($package_id);
+        die "$err\n";
     }
 
     return $package_id;

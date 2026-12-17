@@ -72,4 +72,14 @@ subtest 'JPEG input produces JPEG output' => sub {
     is( $res->{height}, 480 );
 };
 
+subtest 'declared mime must match image content' => sub {
+    my $ok = eval { $ImageResizer->resize( { data => 'not a png', mime_type => 'image/png', max_width => 640, max_height => 480 } ); 1 };
+    ok( !$ok, 'garbage rejected' );
+    like( $@, qr/match(?:es)? declared image type|Cannot decode/, 'helpful error' );
+
+    my $png = _png( 20, 20 );
+    my $ok2 = eval { $ImageResizer->resize( { data => $png, mime_type => 'image/jpeg', max_width => 640, max_height => 480 } ); 1 };
+    ok( !$ok2, 'PNG with JPEG mime rejected' );
+};
+
 done_testing();

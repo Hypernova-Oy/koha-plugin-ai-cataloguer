@@ -97,7 +97,24 @@ access; the repo path is also on `PERL5LIB` via `.`):
 The REST tests use Koha's test helpers (`t/lib/TestBuilder.pm`, `t/lib/Mocks.pm`
 and `t/lib/Mocks/`) which are ignored in git; copy them from the Koha source
 tree's `t/lib/` if they are missing. The dependent tests create and roll back
-their own database fixtures.
+their own database fixtures, but `t/db_dependent/01-install.t` exercises
+install/uninstall and therefore drops/recreates the plugin tables. It refuses
+to run while plugin tables contain data unless
+`KOHA_PLUGIN_ALLOW_DESTRUCTIVE_TESTS=1` is set — do not set that on a populated
+instance.
+
+### Scale notes
+
+- Images are downscaled (default 640x480 / configured max) and stored as
+  `LONGBLOB` rows (typically tens of KB each). Thousands of images fit in
+  MariaDB, but plan database backup/disk capacity and consider external image
+  storage if volume grows into many GB.
+- For thousands of server-side image files, prefer the CLI manifest path
+  (`batch-add --manifest`) in chunks over browser JSON uploads. Images are
+  resized and stored one at a time, so worker memory stays bounded per image.
+- Packages are sent to the AI in chunks of `ai_batch_size`; keep the number of
+  images per work within model token/context limits and use multiple works
+  (PromptPackages) for large collections.
 
 ### Live browser check
 

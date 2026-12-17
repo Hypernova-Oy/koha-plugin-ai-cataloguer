@@ -22,8 +22,11 @@ use Koha::Plugin::Fi::Hypernova::AICataloguer::Install;
 sub list_batches {
     my $c = shift->openapi->valid_input or return;
     my $batches = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_batches();
+    my @ids = map { $_->{aicat_prompt_batch_id} } @$batches;
+    my $summaries = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::usage_summaries_for_batches( \@ids );
     for my $b (@$batches) {
-        $b->{ai_usage} = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::usage_summary_for_batch( $b->{aicat_prompt_batch_id} );
+        $b->{ai_usage} = $summaries->{ $b->{aicat_prompt_batch_id} }
+            // { calls => 0, total_cost => 0, currency => undef, prompt_tokens => 0, completion_tokens => 0, total_tokens => 0 };
     }
     return $c->render( status => 200, openapi => $batches );
 }
@@ -69,20 +72,19 @@ sub add_packages {
         unless ref($packages) eq 'ARRAY';
     my $config = Koha::Plugin::Fi::Hypernova::AICataloguer::Config->get;
 
-    my @prepared;
-    my $prepared_ok = eval {
+    my @ids;
+    my $ok = eval {
         for my $pkg (@$packages) {
-            push @prepared, _prepare_package( $pkg, $config );
+            push @ids, _insert_package_from_payload( $batch_id, $pkg, $config );
         }
         1;
     };
-    if ( !$prepared_ok ) {
+    if ( !$ok ) {
         my $err = $@ || 'Invalid package payload';
         chomp $err;
+        Koha::Plugin::Fi::Hypernova::AICataloguer::Store::delete_package($_) for @ids;
         return $c->render( status => 400, json => { error => $err } );
     }
-
-    my @ids = map { _insert_package( $batch_id, $_ ) } @prepared;
 
     return $c->render( status => 201, openapi => { created => \@ids } );
 }
@@ -221,6 +223,10 @@ sub list_packages {
     $filter{aicat_prompt_batch_id} = $c->param('aicat_prompt_batch_id') if $c->param('aicat_prompt_batch_id');
     $filter{status} = $c->param('status') if $c->param('status');
     $filter{job_id} = $c->param('job_id') if $c->param('job_id');
+    my $limit  = $c->param('limit');
+    my $offset = $c->param('offset');
+    $filter{limit}  = int($limit)  if defined $limit  && $limit  =~ /^\d+$/ && $limit  > 0;
+    $filter{offset} = int($offset) if defined $offset && $offset =~ /^\d+$/;
     my $packages = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_packages( \%filter );
     my @ids = map { $_->{aicat_prompt_package_id} } @$packages;
     my $summaries = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::usage_summaries_for_packages( \@ids );
@@ -279,9 +285,8 @@ sub create_package {
 
     my ( $package_id, $job_id );
     my $created = eval {
-        my $prepared = _prepare_package( $body, $config );
-        $package_id  = _insert_package( $batch_id, $prepared );
-        $job_id      = _commit_batch($batch_id);
+        $package_id = _insert_package_from_payload( $batch_id, $body, $config );
+        $job_id     = _commit_batch($batch_id);
         1;
     };
     if ( !$created ) {
@@ -390,82 +395,73 @@ sub _borrowernumber {
     return C4::Context->userenv ? C4::Context->userenv->{number} : undef;
 }
 
-sub _prepare_package {
-    my ( $pkg, $config ) = @_;
+sub _insert_package_from_payload {
+    my ( $batch_id, $pkg, $config ) = @_;
 
     die "Each package must be an object\n" unless ref($pkg) eq 'HASH';
     my $images = $pkg->{images} // [];
     die "images must be an array\n" unless ref($images) eq 'ARRAY';
 
-    my @prepared_images;
-    for my $img (@$images) {
-        die "Each image must be an object\n" unless ref($img) eq 'HASH';
-
-        my $binary = $img->{data_base64} ? decode_base64( $img->{data_base64} ) : $img->{data};
-        next unless defined $binary && length $binary;
-
-        my $mime = $img->{mime_type} // 'image/jpeg';
-        die "Unsupported image type '$mime'\n" unless $mime =~ m{^image/(?:jpeg|png|gif)$};
-
-        my $resized;
-        my $ok = eval {
-            $resized = Koha::Plugin::Fi::Hypernova::AICataloguer::ImageResizer->resize(
-                {
-                    data       => $binary,
-                    mime_type  => $mime,
-                    max_width  => $config->{ai_image_max_width},
-                    max_height => $config->{ai_image_max_height},
-                }
-            );
-            1;
-        };
-        if ( !$ok ) {
-            my $err = $@ || 'Cannot decode image';
-            chomp $err;
-            die "Invalid image: $err\n";
-        }
-
-        push @prepared_images, {
-            part      => $img->{part},
-            mime_type => $resized->{mime_type},
-            filename  => $img->{filename},
-            data      => $resized->{data},
-        };
-    }
-
-    return {
-        fields => {
-            description   => $pkg->{description},
-            itemtype      => $pkg->{itemtype},
-            marc_format   => $pkg->{marc_format},
-            marc_encoding => $pkg->{marc_encoding},
-            prompt_code   => $pkg->{prompt_code},
-            status        => 'new',
-            created_by    => _borrowernumber(),
-        },
-        images => \@prepared_images,
-    };
-}
-
-sub _insert_package {
-    my ( $batch_id, $prepared ) = @_;
-
     my $package_id = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_package(
-        { %{ $prepared->{fields} }, aicat_prompt_batch_id => $batch_id }
+        {
+            aicat_prompt_batch_id => $batch_id,
+            description           => $pkg->{description},
+            itemtype              => $pkg->{itemtype},
+            marc_format           => $pkg->{marc_format},
+            marc_encoding         => $pkg->{marc_encoding},
+            prompt_code           => $pkg->{prompt_code},
+            status                => 'new',
+            created_by            => _borrowernumber(),
+        }
     );
 
-    my $order = 0;
-    for my $img ( @{ $prepared->{images} } ) {
-        Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_image(
-            {
-                aicat_prompt_package_id => $package_id,
-                part                    => $img->{part},
-                mime_type               => $img->{mime_type},
-                filename                => $img->{filename},
-                data                    => $img->{data},
-                sort_order              => $order++,
+    my $ok = eval {
+        my $order = 0;
+        for my $img (@$images) {
+            die "Each image must be an object\n" unless ref($img) eq 'HASH';
+
+            my $binary = $img->{data_base64} ? decode_base64( $img->{data_base64} ) : $img->{data};
+            next unless defined $binary && length $binary;
+
+            my $mime = $img->{mime_type} // 'image/jpeg';
+            die "Unsupported image type '$mime'\n" unless $mime =~ m{^image/(?:jpeg|png|gif)$};
+
+            my $resized;
+            my $resize_ok = eval {
+                $resized = Koha::Plugin::Fi::Hypernova::AICataloguer::ImageResizer->resize(
+                    {
+                        data       => $binary,
+                        mime_type  => $mime,
+                        max_width  => $config->{ai_image_max_width},
+                        max_height => $config->{ai_image_max_height},
+                    }
+                );
+                1;
+            };
+            if ( !$resize_ok ) {
+                my $err = $@ || 'Cannot decode image';
+                chomp $err;
+                die "Invalid image: $err\n";
             }
-        );
+
+            Koha::Plugin::Fi::Hypernova::AICataloguer::Store::create_image(
+                {
+                    aicat_prompt_package_id => $package_id,
+                    part                    => $img->{part},
+                    mime_type               => $resized->{mime_type},
+                    filename                => $img->{filename},
+                    data                    => $resized->{data},
+                    sort_order              => $order++,
+                }
+            );
+        }
+        1;
+    };
+    if ( !$ok ) {
+        my $err = $@ || 'Invalid package payload';
+        chomp $err;
+        Koha::Plugin::Fi::Hypernova::AICataloguer::Store::delete_package($package_id);
+        die "$err\n";
     }
 
     return $package_id;

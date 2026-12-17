@@ -175,6 +175,10 @@ sub list_packages {
     my $sql = 'SELECT * FROM ' . _table('aicat_prompt_packages');
     $sql .= ' WHERE ' . join(' AND ', @where) if @where;
     $sql .= ' ORDER BY aicat_prompt_package_id DESC';
+    if ( $filter->{limit} ) {
+        $sql .= ' LIMIT ? OFFSET ?';
+        push @vals, int( $filter->{limit} ), int( $filter->{offset} // 0 );
+    }
 
     return dbh->selectall_arrayref( $sql, { Slice => {} }, @vals );
 }
@@ -193,6 +197,16 @@ sub update_package {
 sub delete_package {
     my ($id) = @_;
     dbh->do( 'DELETE FROM ' . _table('aicat_prompt_packages') . ' WHERE aicat_prompt_package_id = ?', undef, $id );
+}
+
+sub next_pending_package_ids_in_batch {
+    my ( $batch_id, $limit ) = @_;
+    $limit ||= 10;
+    return dbh->selectcol_arrayref(
+        'SELECT aicat_prompt_package_id FROM ' . _table('aicat_prompt_packages') .
+        " WHERE aicat_prompt_batch_id = ? AND status = 'new' ORDER BY aicat_prompt_package_id LIMIT ?",
+        undef, $batch_id, $limit
+    );
 }
 
 sub pending_packages_in_batch {
@@ -416,24 +430,56 @@ sub usage_summary_for_package {
 sub usage_summaries_for_packages {
     my ($package_ids) = @_;
     return {} unless $package_ids && @$package_ids;
-    my $placeholders = join(',', ('?') x @$package_ids);
-    my $rows = dbh->selectall_arrayref(
-        'SELECT up.aicat_prompt_package_id AS package_id, u.currency, COUNT(*) AS calls,
-                COALESCE(SUM(up.allocated_cost),0) AS total_cost,
-                COALESCE(SUM(up.allocated_prompt_tokens),0) AS prompt_tokens,
-                COALESCE(SUM(up.allocated_completion_tokens),0) AS completion_tokens,
-                COALESCE(SUM(up.allocated_total_tokens),0) AS total_tokens
-         FROM ' . _table('aicat_ai_usage_packages') . ' up
-         JOIN ' . _table('aicat_ai_usages') . ' u ON u.aicat_ai_usage_id = up.aicat_ai_usage_id
-         WHERE up.aicat_prompt_package_id IN (' . $placeholders . ')
-         GROUP BY up.aicat_prompt_package_id, u.currency',
-        { Slice => {} }, @$package_ids
-    );
+
     my %by_pkg;
-    for my $row (@$rows) {
-        push @{ $by_pkg{ $row->{package_id} } }, $row;
+    my @all = @$package_ids;
+    while (@all) {
+        my @chunk = splice( @all, 0, 500 );
+        my $placeholders = join(',', ('?') x @chunk);
+        my $rows = dbh->selectall_arrayref(
+            'SELECT up.aicat_prompt_package_id AS package_id, u.currency, COUNT(*) AS calls,
+                    COALESCE(SUM(up.allocated_cost),0) AS total_cost,
+                    COALESCE(SUM(up.allocated_prompt_tokens),0) AS prompt_tokens,
+                    COALESCE(SUM(up.allocated_completion_tokens),0) AS completion_tokens,
+                    COALESCE(SUM(up.allocated_total_tokens),0) AS total_tokens
+             FROM ' . _table('aicat_ai_usage_packages') . ' up
+             JOIN ' . _table('aicat_ai_usages') . ' u ON u.aicat_ai_usage_id = up.aicat_ai_usage_id
+             WHERE up.aicat_prompt_package_id IN (' . $placeholders . ')
+             GROUP BY up.aicat_prompt_package_id, u.currency',
+            { Slice => {} }, @chunk
+        );
+        for my $row (@$rows) {
+            push @{ $by_pkg{ $row->{package_id} } }, $row;
+        }
     }
     return { map { $_ => _merge_usage_rows( $by_pkg{$_} ) } keys %by_pkg };
+}
+
+sub usage_summaries_for_batches {
+    my ($batch_ids) = @_;
+    return {} unless $batch_ids && @$batch_ids;
+
+    my %by_batch;
+    my @all = @$batch_ids;
+    while (@all) {
+        my @chunk = splice( @all, 0, 500 );
+        my $placeholders = join(',', ('?') x @chunk);
+        my $rows = dbh->selectall_arrayref(
+            'SELECT aicat_prompt_batch_id AS batch_id, currency, COUNT(*) AS calls,
+                    COALESCE(SUM(cost),0) AS total_cost,
+                    COALESCE(SUM(prompt_tokens),0) AS prompt_tokens,
+                    COALESCE(SUM(completion_tokens),0) AS completion_tokens,
+                    COALESCE(SUM(total_tokens),0) AS total_tokens
+             FROM ' . _table('aicat_ai_usages') . '
+             WHERE aicat_prompt_batch_id IN (' . $placeholders . ')
+             GROUP BY aicat_prompt_batch_id, currency',
+            { Slice => {} }, @chunk
+        );
+        for my $row (@$rows) {
+            push @{ $by_batch{ $row->{batch_id} } }, $row;
+        }
+    }
+    return { map { $_ => _merge_usage_rows( $by_batch{$_} ) } keys %by_batch };
 }
 
 sub _merge_usage_rows {

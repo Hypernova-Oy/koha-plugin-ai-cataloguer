@@ -139,6 +139,23 @@ subtest 'catalogue_packages captures AI garbage as warnings' => sub {
     like( $rep->{warnings}, qr/<collection>/, 'collection captured in warnings' );
 };
 
+subtest 'Task processes more packages than one AI batch chunk' => sub {
+    my $batch_id = Store::create_batch( { status => 'open', created_by => 0, ai_batch_size => 2 } );
+    my @ids = map { _create_package( $batch_id, "chunk book $_" ) } ( 1 .. 3 );
+
+    my $calls = [];
+    local *Koha::Plugin::Fi::Hypernova::AICataloguer::AIClient::catalogue = _mock_impl($calls);
+
+    my $job_id = $Task->new->enqueue( { size => scalar @ids, aicat_prompt_batch_id => $batch_id } );
+    Store::commit_batch( $batch_id, $job_id );
+    Koha::BackgroundJobs->find($job_id)->process( {} );
+
+    is( scalar @$calls, 2, 'two AI calls for 3 packages at batch size 2' );
+    for my $id (@ids) {
+        is( Store::get_package($id)->{status}, 'done', "package $id done" );
+    }
+};
+
 $schema->storage->txn_rollback;
 
 done_testing();

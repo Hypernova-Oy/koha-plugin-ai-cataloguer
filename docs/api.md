@@ -21,7 +21,8 @@ Static assets: `/api/v1/contrib/aicataloguer/static/...`.
 - `POST   /prompt-packages` — create a single package + images; auto-creates a
   one-package batch and enqueues its job (GUI path).
 - `GET    /prompt-packages` — list (filters: `aicat_prompt_batch_id`, `job_id`,
-  `status`); each package includes allocated `ai_usage` totals.
+  `status`; pagination: `limit`, `offset`); each package includes allocated
+  `ai_usage` totals.
 - `GET    /prompt-packages/{id}` — get (with images, latest report, allocated
   `ai_usage`, `ai_usages` breakdown and `batch_ai_usage` complete batch total).
 - `PUT    /prompt-packages/{id}` — update package metadata (`description`,

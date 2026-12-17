@@ -39,11 +39,8 @@ sub process {
     my @errors;
 
     while (1) {
-        my @pending = @{ Koha::Plugin::Fi::Hypernova::AICataloguer::Store::pending_packages_in_batch($batch_id) };
-        last unless @pending;
-
-        my @chunk = splice( @pending, 0, $ai_batch_size );
-        my $ids   = [ map { $_->{aicat_prompt_package_id} } @chunk ];
+        my $ids = Koha::Plugin::Fi::Hypernova::AICataloguer::Store::next_pending_package_ids_in_batch( $batch_id, $ai_batch_size );
+        last unless $ids && @$ids;
 
         my ($ok, $err);
         eval {

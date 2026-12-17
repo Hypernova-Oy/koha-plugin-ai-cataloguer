@@ -11,6 +11,8 @@ const loading = ref(false)
 const filterStatus = ref('')
 const filterBatch = ref(props.batchFilter || '')
 const filterJob = ref('')
+const pageSize = 100
+const offset = ref(0)
 let timer = null
 
 async function load() {
@@ -20,8 +22,10 @@ async function load() {
     if (filterStatus.value) params.set('status', filterStatus.value)
     if (filterBatch.value) params.set('aicat_prompt_batch_id', filterBatch.value)
     if (filterJob.value) params.set('job_id', filterJob.value)
+    params.set('limit', pageSize)
+    params.set('offset', offset.value)
     const qs = params.toString()
-    packages.value = await api(`/prompt-packages${qs ? `?${qs}` : ''}`)
+    packages.value = await api(`/prompt-packages?${qs}`)
   } catch (e) {
     notify(`Load packages failed: ${e.message}`, false)
   } finally {
@@ -31,8 +35,26 @@ async function load() {
 
 watch(() => props.batchFilter, (value) => {
   filterBatch.value = value || ''
+  offset.value = 0
   load()
 })
+
+function resetAndLoad() {
+  offset.value = 0
+  load()
+}
+function nextPage() {
+  if (packages.value.length === pageSize) {
+    offset.value += pageSize
+    load()
+  }
+}
+function prevPage() {
+  if (offset.value >= pageSize) {
+    offset.value -= pageSize
+    load()
+  }
+}
 
 onMounted(() => {
   load()
@@ -46,7 +68,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
     <h2>Prompt packages</h2>
     <div class="aicat-filters">
       <label>Status
-        <select v-model="filterStatus" @change="load">
+        <select v-model="filterStatus" @change="resetAndLoad">
           <option value="">Any</option>
           <option value="new">new</option>
           <option value="processing">processing</option>
@@ -56,10 +78,10 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
         </select>
       </label>
       <label>Batch ID
-        <input v-model="filterBatch" type="text" size="8" @change="load" />
+        <input v-model="filterBatch" type="text" size="8" @change="resetAndLoad" />
       </label>
       <label>Job ID
-        <input v-model="filterJob" type="text" size="8" @change="load" />
+        <input v-model="filterJob" type="text" size="8" @change="resetAndLoad" />
       </label>
       <button type="button" class="btn btn-default btn-sm" @click="load">Refresh</button>
     </div>
@@ -84,5 +106,10 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
         </tr>
       </tbody>
     </table>
+    <div class="aicat-actions">
+      <button type="button" class="btn btn-default btn-sm" :disabled="offset === 0" @click="prevPage">Previous page</button>
+      <span class="aicat-hint">Showing up to {{ pageSize }} packages from #{{ offset + 1 }}</span>
+      <button type="button" class="btn btn-default btn-sm" :disabled="packages.length < pageSize" @click="nextPage">Next page</button>
+    </div>
   </section>
 </template>

@@ -27,7 +27,7 @@ use Koha::Plugins::Method;
 
 use Koha::Plugin::Fi::Hypernova::AICataloguer;
 
-our $DEFAULT_PROMPT = <<'PROMPT';
+our $PREVIOUS_DEFAULT_PROMPT = <<'PROMPT';
 You are a MARC cataloguing agent. Attached you find aptly named images from a piece-of-work.
 Item type: <<AICat-itemtype>>
 Description: <<description>>
@@ -37,6 +37,25 @@ Image parts: <<image-parts>>
 Please create a MARC record out of it using the requested MARC format and serialization.
 Return only a description of any uncertainties or issues regarding the cataloguing work, and the MARC record.
 Separate the description and the MARC record with a line of exactly five hyphens (-----).
+PROMPT
+
+our $DEFAULT_PROMPT = <<'PROMPT';
+You are an expert RDA/MARC cataloguing agent. You will receive a set of images from one piece-of-work and must create one bibliographic record from them.
+
+Work context:
+Item type: <<AICat-itemtype>>
+Description: <<description>>
+MARC format: <<MARC-format>>
+MARC serialization: <<MARC-encoding>>
+Images (order, part and filename): <<image-parts>>
+
+Instructions:
+1. Inspect and OCR all supplied images (cover, spine, title page, verso, contents, index, back cover, etc.). Combine information across all images for this one work.
+2. Use only facts visible in the images or provided in the description. Never invent titles, names, ISBNs, dates, pagination, dimensions or subjects you cannot verify.
+3. Create an RDA-compliant record in the requested MARC format and serialization. Supply appropriate leader/control fields and the key descriptive fields (e.g. 020/022, 041, 100/110/111, 245, 250, 264, 300, 336/337/338, 4xx/5xx, 6xx, 7xx, 856 when applicable). Use the item type context where appropriate.
+4. Do not add holdings or item fields; catalog only the bibliographic work.
+5. List any uncertainties, missing information or assumptions in your AI notes, then output a line of exactly five hyphens (-----), then only the MARC record.
+6. For MARCXML return exactly one <record xmlns="http://www.loc.gov/MARC21/slim">...</record> element with no markdown fences, commentary or XML collection wrapper.
 PROMPT
 
 sub install {
@@ -169,6 +188,7 @@ CREATE TABLE IF NOT EXISTS `$packages` (
   PRIMARY KEY (`aicat_prompt_package_id`),
   KEY `aicat_prompt_batch_id` (`aicat_prompt_batch_id`),
   KEY `status` (`status`),
+  KEY `batch_status` (`aicat_prompt_batch_id`, `status`),
   CONSTRAINT `fk_packages_batch` FOREIGN KEY (`aicat_prompt_batch_id`)
     REFERENCES `$batches` (`aicat_prompt_batch_id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -262,17 +282,31 @@ CREATE TABLE IF NOT EXISTS `$usage_packages` (
     REFERENCES `$packages` (`aicat_prompt_package_id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     });
+
+    unless ( _index_exists( $dbh, $packages, 'batch_status' ) ) {
+        $dbh->do("ALTER TABLE `$packages` ADD KEY `batch_status` (`aicat_prompt_batch_id`, `status`)");
+    }
 }
 
 sub _seed_prompts {
     my ($dbh) = @_;
+    my $prompts = _qualified( $dbh, 'aicat_prompts' );
 
     $dbh->do(
-        "INSERT IGNORE INTO " . _qualified($dbh, 'aicat_prompts') . " (prompt_code, title, prompt) VALUES (?,?,?)",
+        "INSERT IGNORE INTO $prompts (prompt_code, title, prompt) VALUES (?,?,?)",
         undef,
         'DEFAULT',
         'Default RDA MARC cataloguing prompt',
         $DEFAULT_PROMPT
+    );
+
+    # Upgrade the built-in default prompt if it has not been customised.
+    $dbh->do(
+        "UPDATE $prompts SET title = ?, prompt = ? WHERE prompt_code = 'DEFAULT' AND prompt = ?",
+        undef,
+        'Default RDA MARC cataloguing prompt',
+        $DEFAULT_PROMPT,
+        $PREVIOUS_DEFAULT_PROMPT
     );
 }
 
@@ -351,6 +385,15 @@ sub _register_methods {
             }
         )->store();
     }
+}
+
+sub _index_exists {
+    my ( $dbh, $table, $index_name ) = @_;
+    my ($count) = $dbh->selectrow_array(
+        'SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?',
+        undef, $table, $index_name
+    );
+    return $count ? 1 : 0;
 }
 
 sub _column_exists {
