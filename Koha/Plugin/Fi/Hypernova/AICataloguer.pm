@@ -33,7 +33,7 @@ our $metadata = {
     date_updated    => '2026-12-17',
     minimum_version => '24.11.00.000',
     maximum_version => undef,
-    version         => '1.1.1',
+    version         => '1.1.2',
     description     => 'Take pictures of a piece of work and use an AI model to create an RDA MARC21 record.',
     namespace       => 'aicataloguer',
 };

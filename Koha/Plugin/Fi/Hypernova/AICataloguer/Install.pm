@@ -27,7 +27,7 @@ use Koha::Plugins::Method;
 
 use Koha::Plugin::Fi::Hypernova::AICataloguer;
 
-our $PREVIOUS_DEFAULT_PROMPT = <<'PROMPT';
+our $DEFAULT_PROMPT = <<'PROMPT';
 You are a MARC cataloguing agent. Attached you find aptly named images from a piece-of-work.
 Item type: <<AICat-itemtype>>
 Description: <<description>>
@@ -39,7 +39,7 @@ Return only a description of any uncertainties or issues regarding the catalogui
 Separate the description and the MARC record with a line of exactly five hyphens (-----).
 PROMPT
 
-our $DEFAULT_PROMPT = <<'PROMPT';
+our $QA_TUNED_DEFAULT_PROMPT = <<'PROMPT';
 You are an expert RDA/MARC cataloguing agent. You will receive a set of images from one piece-of-work and must create one bibliographic record from them.
 
 Work context:
@@ -56,6 +56,21 @@ Instructions:
 4. Do not add holdings or item fields; catalog only the bibliographic work.
 5. List any uncertainties, missing information or assumptions in your AI notes, then output a line of exactly five hyphens (-----), then only the MARC record.
 6. For MARCXML return exactly one <record xmlns="http://www.loc.gov/MARC21/slim">...</record> element with no markdown fences, commentary or XML collection wrapper.
+PROMPT
+
+our $FOUR_SEGMENT_CARD_PROMPT = <<'PROMPT';
+You are a MARC21 cataloguing assistant. This is an old MARC record cataloguing card.
+Please turn this MARC card into a MARCXML record without a leader or control fields.
+Do not infer any information; simply use the text that is available to you in the single card.
+Return only the single MARCXML record without the <collection>-element, so I can easily parse the result.
+
+The cataloguing card is split in 4 segments:
+- the top left segment contains a running id number, then a /-separator, then the location code of a specific shelf. This should be in the 084 field, with subfield a containing the location code, and subfield b containing the item number.
+- the top right segment contains the main heading, which is the surname of the author, or if there is no author, the main title of the work.
+- the bottom left segment is typically empty. It is unknown what it is used for. Probably a general note. Sometimes it can be used to show the running id number and location code if there are multiple copies of the same work.
+- the bottom right segment contains the main content of the MARC cataloguing card, following the MARC21 punctuation format.
+In older cataloguing cards which were written using a manual typewriter, sometimes letter '1' can be written as letter 'I'. If you can reliably understand that it is a part of a number, such as I965 would actually mean the year 1965, transform I to 1.
+Some cards do not have all four segments exactly as described; use the segment descriptions as guidance, rely on the visible labels and content, and catalog only the information that is actually present.
 PROMPT
 
 sub install {
@@ -300,13 +315,21 @@ sub _seed_prompts {
         $DEFAULT_PROMPT
     );
 
-    # Upgrade the built-in default prompt if it has not been customised.
+    # Revert the QA-tuned default prompt if it was not customised by a user.
     $dbh->do(
         "UPDATE $prompts SET title = ?, prompt = ? WHERE prompt_code = 'DEFAULT' AND prompt = ?",
         undef,
         'Default RDA MARC cataloguing prompt',
         $DEFAULT_PROMPT,
-        $PREVIOUS_DEFAULT_PROMPT
+        $QA_TUNED_DEFAULT_PROMPT
+    );
+
+    $dbh->do(
+        "INSERT IGNORE INTO $prompts (prompt_code, title, prompt) VALUES (?,?,?)",
+        undef,
+        '4-SEGMENT-CARD',
+        '4-segment card',
+        $FOUR_SEGMENT_CARD_PROMPT
     );
 }
 

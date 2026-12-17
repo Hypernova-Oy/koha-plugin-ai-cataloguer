@@ -60,10 +60,10 @@ Each stage is independently testable and shippable.
   built frontend manifest/assets before packaging.
 - Release: package build verified (`.kpz` includes built SPA bundle and
   executable CLI script); tagged `v1.0.0`.
-- QA pass: tuned default + system prompts for multi-image OCR/RDA cataloguing
-  (with safe upgrade of uncustomised default prompt), added MIME magic
-  validation, memory-bounded per-image ingestion and rollback, chunked worker
-  pending-package selection + `(batch_id, status)` index, batched/chunked usage
-  summaries, package-list pagination (API + UI), and a guard preventing the
-  destructive install/uninstall test from wiping populated plugin tables.
+- QA pass: added MIME magic validation, memory-bounded per-image ingestion and
+  rollback, chunked worker pending-package selection + `(batch_id, status)`
+  index, batched/chunked usage summaries, package-list pagination (API + UI),
+  and a guard preventing the destructive install/uninstall test from wiping
+  populated plugin tables. Default prompt reverted to the original; new
+  `4-SEGMENT-CARD` prompt seeded for legacy four-segment MARC cards.
 - Remaining: real-provider AI sample verification (requires API credentials).

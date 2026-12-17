@@ -56,10 +56,12 @@ Placeholder substitution uses `<<PLACEHOLDER>>`:
 `<<AICat-itemtype>>`, `<<MARC-format>>`, `<<MARC-encoding>>`, `<<description>>`,
 `<<image-parts>>`. Unknown placeholders are left verbatim (with a warning). The
 resolved prompt text is stored on the PromptPackage for reproducibility.
-`<<image-parts>>` lists images in order as numbered part/filename entries to
-help the AI combine OCR across multiple images. The built-in DEFAULT prompt is
-upgraded on plugin upgrade only if it still matches the previous built-in text
-(user-customised prompts are left untouched).
+`<<image-parts>>` lists the image parts comma-separated. In addition to
+`DEFAULT`, the plugin seeds a `4-SEGMENT-CARD` prompt (title `4-segment card`)
+for legacy four-segment MARC cataloguing cards (MARCXML without leader/control
+fields, 084 local shelf/location parsing, typewriter I/1 normalisation). Prompt
+templates are editable in the GUI; seeding/upgrade only reverts an uncustomised
+QA-variant built-in DEFAULT prompt and never overwrites custom prompts.
 
 ## D7. Authorised values
 

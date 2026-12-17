@@ -38,7 +38,7 @@ unless ( $ENV{KOHA_PLUGIN_ALLOW_DESTRUCTIVE_TESTS} ) {
     }
     my $prompts_table = 'koha_plugin_fi_hypernova_aicataloguer_aicat_prompts';
     if ( $dbh->selectrow_array( "SHOW TABLES LIKE ?", undef, $prompts_table ) ) {
-        my $custom_prompts = $dbh->selectrow_array("SELECT COUNT(*) FROM `$prompts_table` WHERE prompt_code <> 'DEFAULT'");
+        my $custom_prompts = $dbh->selectrow_array("SELECT COUNT(*) FROM `$prompts_table` WHERE prompt_code NOT IN ('DEFAULT','4-SEGMENT-CARD')");
         $existing_rows += $custom_prompts // 0;
     }
     plan skip_all => 'Refusing destructive install/uninstall test while plugin tables contain data; set KOHA_PLUGIN_ALLOW_DESTRUCTIVE_TESTS=1 to force'
@@ -71,7 +71,13 @@ ok( $prompt_count, 'default prompt seeded' );
 my ($default_prompt) = $dbh->selectrow_array(
     'SELECT prompt FROM ' . $plugin->get_qualified_table_name('aicat_prompts') . " WHERE prompt_code = 'DEFAULT'"
 );
-like( $default_prompt, qr/OCR all supplied images/, 'tuned default prompt seeded' );
+like( $default_prompt, qr/Please create a MARC record out of it/, 'original default prompt seeded' );
+
+my ($card_prompt) = $dbh->selectrow_array(
+    'SELECT prompt FROM ' . $plugin->get_qualified_table_name('aicat_prompts') . " WHERE prompt_code = '4-SEGMENT-CARD'"
+);
+ok( $card_prompt, '4-segment card prompt seeded' );
+like( $card_prompt, qr/split in 4 segments/, '4-segment card prompt content' );
 
 my ($usage_table) = $dbh->selectrow_array(
     "SHOW TABLES LIKE '" . $plugin->get_qualified_table_name('aicat_ai_usages') . "'"
@@ -98,15 +104,15 @@ $plugin->store_data( { '__INSTALLED_VERSION__' => '0.0.0' } );
 $plugin = Koha::Plugin::Fi::Hypernova::AICataloguer->new();
 is( $plugin->get_metadata->{version}, $plugin->retrieve_data('__INSTALLED_VERSION__'), 'plugin upgraded' );
 
-# Upgrade migrates the previous built-in prompt only if it was not customised.
+# Upgrade reverts the QA-tuned built-in default prompt only if it was not customised.
 my $prompts_table = $plugin->get_qualified_table_name('aicat_prompts');
 $dbh->do(
     "UPDATE `$prompts_table` SET prompt = ? WHERE prompt_code = 'DEFAULT'",
-    undef, $Koha::Plugin::Fi::Hypernova::AICataloguer::Install::PREVIOUS_DEFAULT_PROMPT
+    undef, $Koha::Plugin::Fi::Hypernova::AICataloguer::Install::QA_TUNED_DEFAULT_PROMPT
 );
 $plugin->upgrade();
 my ($migrated_prompt) = $dbh->selectrow_array("SELECT prompt FROM `$prompts_table` WHERE prompt_code = 'DEFAULT'");
-like( $migrated_prompt, qr/OCR all supplied images/, 'upgrade migrates previous default prompt' );
+like( $migrated_prompt, qr/Please create a MARC record out of it/, 'upgrade reverts QA default prompt' );
 
 $dbh->do( "UPDATE `$prompts_table` SET prompt = ? WHERE prompt_code = 'DEFAULT'", undef, 'my custom prompt' );
 $plugin->upgrade();

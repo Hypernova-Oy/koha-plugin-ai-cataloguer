@@ -17,7 +17,8 @@ plan.
   prompt) and send it to an OpenAI-compatible AI endpoint.
 - Parse the AI response (AI notes + MARCXML), stage the record into Koha's
   reservoir, view the MARC card, import it into the catalogue, or retry.
-- Prompt template management in the GUI (`aicat_prompts`).
+- Prompt template management in the GUI (`aicat_prompts`), including the seeded
+  `4-segment card` prompt for legacy four-segment MARC cataloguing cards.
 - AI configuration and itemtype resync in the GUI.
 - AI usage cost analytics: per-AI-call (batch) cost/token breakdown and totals
   per complete batch and per package (allocated share), with provider-reported

@@ -34,7 +34,7 @@ subtest 'resolve_prompt substitutes placeholders' => sub {
 
     my $pkg    = Store::get_package($pkg_id);
     my $prompt = $Cataloguer->resolve_prompt($pkg);
-    is( $prompt, 'Item type BOOK / format MARC21 / desc A novel / parts 1. Cover, 2. Back cover.', 'resolved' );
+    is( $prompt, 'Item type BOOK / format MARC21 / desc A novel / parts Cover, Back cover.', 'resolved' );
 };
 
 subtest 'build_messages builds multimodal messages' => sub {

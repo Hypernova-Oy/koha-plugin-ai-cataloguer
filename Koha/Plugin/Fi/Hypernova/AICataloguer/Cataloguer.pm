@@ -142,13 +142,12 @@ Build the OpenAI-compatible messages array for the given packages.
 sub build_messages {
     my ( $class, $packages ) = @_;
 
-    my $system = 'You are an expert RDA/MARC cataloguing agent. You will receive '
-        . scalar(@$packages) . " cataloguing task(s). Each task is one separate bibliographic work with its own images and metadata.\n"
-        . "OCR and inspect all images for each task, use only verifiable facts, and do not invent data.\n"
-        . "For each task, produce AI notes describing uncertainties/issues, followed by a line of exactly five hyphens (-----), followed by one MARC record in the requested serialization.\n"
-        . "For MARCXML return one <record xmlns=\"http://www.loc.gov/MARC21/slim\">...</record> element with no markdown fences.\n"
+    my $system = 'You are a MARC cataloguing agent. You will receive '
+        . scalar(@$packages) . " cataloguing task(s).\n"
+        . "For each task, produce a description of any uncertainties or issues regarding the cataloguing work, followed by the MARC record.\n"
+        . "Separate the description and the MARC record with a line of exactly five hyphens (-----).\n"
         . "Separate each task's answer with a line of exactly five equals signs (=====).\n"
-        . "Return only the requested sections, in task order, one record per task.\n";
+        . "Return only the requested sections, in task order.\n";
 
     my @messages = ( { role => 'system', content => $system } );
 
@@ -184,14 +183,7 @@ sub resolve_prompt {
         $template = $row ? $row->{prompt} : '';
     }
 
-    my @parts;
-    my $order = 1;
-    for my $img ( @{ Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_images( $package->{aicat_prompt_package_id} ) } ) {
-        my $label = $img->{part} // '(unlabelled)';
-        $label .= " [$img->{filename}]" if defined $img->{filename} && length $img->{filename};
-        push @parts, "$order. $label";
-        $order++;
-    }
+    my @parts = map { $_->{part} // '(unlabelled)' } @{ Koha::Plugin::Fi::Hypernova::AICataloguer::Store::list_images( $package->{aicat_prompt_package_id} ) };
 
     my %vars = (
         'AICat-itemtype' => $package->{itemtype}    // '(none)',
